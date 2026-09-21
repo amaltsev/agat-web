@@ -589,9 +589,21 @@ normal` reaches `$27 $2C $2F $3B` (`' , / ;`), which `РУС` cannot.
 
 Фг3.089.174, the «контроллер принтера» — a Centronics port by the factory's own
 description (ТО §2), standard on the Agat-9 and used by Agat-7 software too.
-`src/printer.js`; agat-emulator's `printer/printer9.c`. No profile fits it and
-neither the gear popup nor an `.agc` names it: `{ card: 'printer' }` in a slot
-map is how a tool gets one.
+`src/printer.js`; agat-emulator's `printer/printer9.c`.
+
+No profile fits it. The gear popup, the address and an `.agc` fit it by the
+printer on the end of its cable — `printer-sm6337` — in slot 3 of an Agat-9
+(`Machine.PRINTER_SLOTS`), and a tool's slot map can say bare `printer` and
+spell the cable out. There are two reasons it is asked for rather than stock,
+as it is in agat-emulator's Agat-9 (`sysconf.c:79`, slot 4):
+
+- its `$Cn00` page begins with the `$18` a parallel mouse is looked for by.
+  Klondike takes the first such slot from 2 up and MouseGraf 4.4 the first from
+  7 down, so with both cards fitted one of them polls the printer for its mouse;
+- the Agat-7 cannot use it this way at all: its DOS answers `PR#n` with
+  «НЕТ УСТРОЙСТВА» for the card in either free slot, measured, and the ROM's
+  exit at `$C835` is written for the Agat-9's memory map. So the Agat-7 is not
+  offered one.
 
 It is three registers and a ROM, and **there is no 8255 on it**: a К555ИР27
 latch, a К555ТМ8, a К555АП5 buffer (agatcomp.ru `Hardware/IO/io9.shtml`, the
@@ -676,6 +688,17 @@ Bit 4 is pin C6. agatcomp's drawing labels C5 «инв Data»; the ROM tests bit
 (`$CA95`), `printer9.c`'s `DATA_INVERSE` is `$10`, and a capture made with `$14`
 on the pins arrives complemented.
 
+"Jumpers" are wire links soldered into the cable's plug, from a row C pin to
++5 (A1) or to ground (C10), and the factory made a cable to a printer:
+agatcomp.ru's `Hardware/Printers.shtml` has the table of Фг4.863.566-xx, with
+the warning that it may hold errors. The **СМ6337** — the printer most machines
+came with — has C4 to +5 and every other pin to ground on both its cables (-02
+and -04): `$04`, ГОСТ, nothing inverted, no handshake, which is also what
+agat-emulator presents. Those cables carry data, strobe, BUSY and ground and
+**no INIT**. `Printer.KINDS` is that table as far as it is used; the FX-85's row
+(C4 and C7 to +5, `$24`) leaves its other pins blank, and the D100's C6 and C8
+go to pins of the printer rather than to a rail.
+
 ### The capture
 
 The only cable there is ends in a recorder. `card.capture()`:
@@ -698,6 +721,11 @@ The header's three settings are what the recorder answers on the status pins,
 and are parameters, not a printer: `jumpers`, bits 0-6 (`$04` is what
 agat-emulator presents); `busy`, the cycles BUSY stays up after a byte; `ready:
 false`, a printer switched off. BUSY is also up while the strobe is held low.
+
+`AGAT.Printer.text(capture)` is those bytes as text for the page's paper: the
+letters back through the cable's code table, LF as the end of a line, and an
+instruction to the printer as its control picture — `␛` and the bytes after it,
+read and not obeyed.
 
 `AGAT.Printer.bytes(capture)` is the byte stream — agat-emulator's
 `spool001.bin`: the data latch at each strobe falling with INIT released,

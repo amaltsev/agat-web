@@ -90,12 +90,36 @@
   var STROBE = 0x80, INIT = 0x40;       // control
   var BUSY = 0x80, BUSY_INVERTED = 0x40, COMPLEMENT = 0x10;   // status
 
+  // ---- which printer ---------------------------------------------------------
+  //
+  // A printer is chosen by its cable, because the factory made one cable to a
+  // printer — Фг4.863.566-02 and -04 for the СМ6337, -01 for the FX-85 — and
+  // the links soldered into its plug are what the ROM reads the printer off.
+  // A fitting is named `printer-<kind>`, as a mouse is; bare `printer` is the
+  // card with whatever cable the slot map spells out, which is a tool's way in.
+  //
+  // The СМ6337's cables tie C4 to +5 and every other status pin to ground
+  // (agatcomp.ru, Hardware/Printers.shtml, the table of cables): $04, which is
+  // also what agat-emulator presents. They carry data, strobe, BUSY and
+  // ground, and no INIT.
+  var KINDS = {
+    sm6337: { name: 'СМ6337', jumpers: 0x04 }
+  };
+
+  // The kind a card name asks for: null for a name that is not a printer's,
+  // and for a printer nobody here has heard of.
+  function kindOf(card) {
+    if (card === 'printer') return { name: 'printer', jumpers: 0x04 };
+    if (String(card).indexOf('printer-') !== 0) return null;
+    return KINDS[card.slice(8)] || null;
+  }
+
   // ---- the card -------------------------------------------------------------
 
   function Printer(opts) {
     opts = opts || {};
     this.isPrinter = true;
-    this.name = 'printer';
+    this.name = opts.name || 'printer';
     // Not `rom`: Machine.addCard copies a card's `rom` into the $Cn00 page as
     // 256 bytes, and this is 2K whose page has a side effect on the way out.
     this.eprom = opts.rom && opts.rom.length >= 0x800 ? opts.rom : null;
@@ -165,6 +189,18 @@
     if (s.cable && this.cable.loadState) this.cable.loadState(s.cable);
   };
 
+  // For the page's lamp: 2 while bytes are going out, 0 otherwise — a quarter
+  // of a second of machine time after the last one, so a line of text is one
+  // steady light and not a flicker. And how many have gone since the capture
+  // began, which is cheaper asked of the cable than worked out of its events
+  // ten times a second.
+  Printer.prototype.lamp = function (now) {
+    var at = this.cable.takenAt;
+    return at >= 0 && now - at < AGAT.CPU_HZ / 4 ? 2 : 0;
+  };
+
+  Printer.prototype.count = function () { return this.cable.taken || 0; };
+
   // What has gone down the cable, as a document that stands by itself: the
   // card cannot say which machine it is in or what a cycle is worth, and
   // whoever reads the capture has nothing else to ask.
@@ -222,6 +258,8 @@
     this.ctl = 0;                      // and as they stood when `events` began
     this.from = [0, 0];
     this.busyUntil = 0;
+    this.taken = 0;                    // bytes since `events` began,
+    this.takenAt = -1;                 // and the cycle of the last
   }
 
   Capture.VERSION = 1;
@@ -243,7 +281,10 @@
   // timeout runs out, for as long as it is left to.
   Capture.prototype.control = function (v, now) {
     if (v === this.ctl) return;
-    if (takes(this.ctl, v)) this.busyUntil = now + this.busy;
+    if (takes(this.ctl, v)) {
+      this.busyUntil = now + this.busy;
+      if (this.ready) { this.taken++; this.takenAt = now; }
+    }
     this.ctl = v;
     this.note(now, 'c', v);
   };
@@ -267,6 +308,8 @@
     this.events = [];
     this.last = -1;
     this.from = [this.dat, this.ctl];
+    this.taken = 0;
+    this.takenAt = -1;
   };
 
   Capture.prototype.saveState = function () {
@@ -332,7 +375,61 @@
     return Uint8Array.from(out);
   }
 
+  // ---- reading the bytes ----------------------------------------------------
+  //
+  // The four code tables of the cable's bits 5 and 2, read backwards: a byte
+  // the ROM would have sent under that table, as the letter it stood for. They
+  // are the ROM's tables as `check.js printer` has them out of it — the Agat's
+  // letters in alphabetical order from a base, with a gap where a table keeps
+  // Ё, which the Agat has not got and never sends.
+  //
+  //   КОИ     КОИ-8, which is not alphabetical and is spelled out
+  //   ГОСТ    А at $B0 and а at $D0, no gap — ГОСТ 19768-74's main table
+  //   CPA-80  Б at $80, Ё after Е; а at $A0. А itself is sent as Latin `A`
+  //   FX-85   А at $A1 and а at $D1, Ё after Е in both
+  var KOI8 = 'юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ';
+  var ABC = 'АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ';
+
+  // `base` is where `first` sits, and `gap` the index a table skips a code
+  // after: 6 where Ё follows Е counted from А, 5 where the count begins at Б.
+  function run(out, letters, first, base, gap) {
+    for (var i = first; i < letters.length; i++) {
+      out[base + (i - first) + (gap >= 0 && i - first >= gap ? 1 : 0)] = letters[i];
+    }
+  }
+
+  var DECODE = [0x00, 0x04, 0x20, 0x24].reduce(function (all, j) {
+    var t = {}, i;
+    if (j === 0x00) for (i = 0; i < 64; i++) t[0xc0 + i] = KOI8[i];
+    if (j === 0x04) { run(t, ABC, 0, 0xb0, -1); run(t, ABC.toLowerCase(), 0, 0xd0, -1); }
+    if (j === 0x20) { run(t, ABC, 1, 0x80, 5); run(t, ABC.toLowerCase(), 0, 0xa0, 6); }
+    if (j === 0x24) { run(t, ABC, 0, 0xa1, 6); run(t, ABC.toLowerCase(), 0, 0xd1, 6); }
+    all[j] = t;
+    return all;
+  }, {});
+
+  // The bytes as text, for somebody to look at: letters through the cable's
+  // table, LF as the end of a line, and everything that is an instruction to
+  // the printer rather than a mark on the paper as its control picture or a
+  // dot. It reads nothing — an ESC sequence comes out as ␛ and the bytes after
+  // it — because what a sequence means is the printer's to say.
+  function text(capture) {
+    var b = bytes(capture), t = DECODE[capture.jumpers & 0x24], out = '', i, v;
+    for (i = 0; i < b.length; i++) {
+      v = b[i];
+      if (v === 0x0a) out += '\n';
+      else if (v < 0x20) out += String.fromCharCode(0x2400 + v);
+      else if (v < 0x7f) out += String.fromCharCode(v);
+      else if (v === 0x7f) out += '\u2421';
+      else out += t[v] || '\u00b7';
+    }
+    return out;
+  }
+
+  Printer.KINDS = KINDS;
+  Printer.kindOf = kindOf;
   Printer.Capture = Capture;
   Printer.bytes = bytes;
+  Printer.text = text;
   AGAT.Printer = Printer;
 })(typeof globalThis !== 'undefined' && (globalThis.AGAT = globalThis.AGAT || {}));

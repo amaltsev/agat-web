@@ -104,7 +104,7 @@ Load order matters only in that a module's dependencies must already be on
 | `video.js` | painters and `render()` |
 | `font.js` | glyph blitting; keeps `{font, m0}` together |
 | `mouse.js` | the three mice on their four fittings, and the pointer and touch input that feeds them |
-| `printer.js` | the printer card Фг3.089.174 — two latches, a status buffer, the 2K ROM behind `$C800` — the cable on the end of it, and the capture that is the only cable there is |
+| `printer.js` | the printer card Фг3.089.174 — two latches, a status buffer, the 2K ROM behind `$C800` — the cable on the end of it, which printer that cable goes to, the capture that is the only cable there is, and the capture read back as bytes and as text |
 | `keyboard.js` | browser `code` → scancode → Agat keymap, and the same table read backwards |
 | `keyview.js` | the on-screen keyboard: three boards over that one table, and the container's controls as a card |
 | `info.js` | the card under the controls: what the container says it is |

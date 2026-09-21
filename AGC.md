@@ -148,7 +148,7 @@ puts there; `null` empties it.
 
 | field | |
 |---|---|
-| `card` | `"psrom"` (Agat-7 ЭмПЗУ), `"xram"` (Agat-7 ОЗУ expansion), `"xram9"` (Agat-9 ОЗУ expansion), `"fdd140"`, `"fdd840"`, `"mouse-nippel"`, `"mouse-mars"`, `"mouse-mars-rom"`, `"mouse-mm8031"` |
+| `card` | `"psrom"` (Agat-7 ЭмПЗУ), `"xram"` (Agat-7 ОЗУ expansion), `"xram9"` (Agat-9 ОЗУ expansion), `"fdd140"`, `"fdd840"`, `"mouse-nippel"`, `"mouse-mars"`, `"mouse-mars-rom"`, `"mouse-mm8031"`, `"printer-sm6337"` |
 | `ram` | **kilobytes**, for the memory cards: `16`, `32`, `48`, `64` or `128` |
 | `drives` | `2` for a second drive on a controller's cable. Both controllers select between two; a machine was as good as always fitted with one, which is what a slot that says nothing gets. |
 
@@ -164,6 +164,12 @@ different machine to the program looking for it: Klondike wants that one
 and 1.6 will not touch it.  The slot is the container's to
 choose; the page puts one in slot 6 on an Agat-7
 and slot 4 on an Agat-9, which is what each model leaves free.
+
+`printer-sm6337` is the Agat-9's printer card with a СМ6337's cable on it, for a
+program that prints; the page puts it in slot 3. What is printed is not kept in
+the container. A printer and a parallel mouse in one machine is a machine in
+which one program or another takes the printer card for its mouse — see
+[HARDWARE.md](HARDWARE.md#the-printer-card).
 
 ### The keyboard: `keys` and `controls`
 

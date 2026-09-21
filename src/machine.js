@@ -202,6 +202,17 @@
   // sweeps 6 down to 1.
   Machine.MOUSE_SLOTS = { 7: 6, 9: 4 };
 
+  // Where a printer card goes when one is asked for, which is never stock
+  // either, and for a reason of its own: the card's $Cn00 page begins with the
+  // same $18 a parallel mouse is looked for by — Klondike takes the first such
+  // slot from 2 up and MouseGraf 4.4 the first from 7 down — so a machine with
+  // both has one program or the other polling the printer for its mouse.
+  //
+  // Slot 3 is the Agat-9's other free one. The Agat-7 gets none: its DOS
+  // answers PR#n with НЕТ УСТРОЙСТВА for this card in either slot it has free,
+  // and the ROM's exit at $C835 is written for the Agat-9's memory map.
+  Machine.PRINTER_SLOTS = { 9: 3 };
+
   // A profile's slots with overrides merged over them. An override may name a
   // different card, a different size, a second drive, or all of them; `null`
   // empties the slot. Keys are slot numbers, and sizes are bytes — the .agc
@@ -269,9 +280,11 @@
   // A card's class is what the menus and the address name it by. It is the card
   // itself for everything except the mice, which share one: a machine has at
   // most one mouse, and swapping a «Марсианка» for a Ниппель is one choice,
-  // not a card added beside another.
+  // not a card added beside another. The printers are a class the same way —
+  // one card, and which printer its cable goes to.
   Machine.classOf = function (card) {
-    return card.indexOf('mouse-') === 0 ? 'mouse' : card;
+    if (card.indexOf('mouse-') === 0) return 'mouse';
+    return card === 'printer' || card.indexOf('printer-') === 0 ? 'printer' : card;
   };
 
   // Where this model puts a card of that class of its own accord, or -1 for a
@@ -279,6 +292,9 @@
   // on the way to an Agat-9 rather than landing on whatever sits at slot 2.
   Machine.stockSlot = function (model, cls) {
     if (cls === 'mouse') return Machine.MOUSE_SLOTS[model === 7 ? 7 : 9];
+    if (cls === 'printer') {
+      return Machine.PRINTER_SLOTS[model] === undefined ? -1 : Machine.PRINTER_SLOTS[model];
+    }
     var n = Machine.SLOTS[model === 7 ? 7 : 9][cls];
     return n === undefined ? -1 : n;
   };
@@ -413,18 +429,20 @@
           if (AGAT.MouseMM8031) card = new AGAT.MouseMM8031(mouseRom(roms));
           break;
         // The same card again, whole: all 2K of the ROM the mice show a page
-        // of, and a recorder on the end of the cable. `jumpers`, `busy` and
-        // `ready` are what that recorder answers on the status pins — see
-        // printer.js.
-        case 'printer':
-          if (AGAT.Printer) {
+        // of, and a recorder on the end of the cable. Which printer the name
+        // asks for is which cable, and so what the recorder answers on the
+        // status pins; a slot map that spells `jumpers`, `busy` or `ready` out
+        // has the last word. See printer.js.
+        default:
+          var kind = AGAT.Printer ? AGAT.Printer.kindOf(spec.card) : null;
+          if (kind) {
             card = new AGAT.Printer({
-              rom: roms.mouse, model: this.model,
-              jumpers: spec.jumpers, busy: spec.busy, ready: spec.ready,
+              rom: roms.mouse, model: this.model, name: kind.name,
+              jumpers: spec.jumpers === undefined ? kind.jumpers : spec.jumpers,
+              busy: spec.busy, ready: spec.ready,
             });
           }
           break;
-        default: break;
       }
       if (card) this.addCard(Number(n), card);
     }

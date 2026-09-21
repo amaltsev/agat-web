@@ -139,6 +139,15 @@
      class's own display beats the [hidden] attribute's, so hidden has to be
      said again at the class's strength. */
   .lamp[hidden] { display: none; }
+  /* The paper. Read as text rather than drawn as a page: the letters through
+     the cable's code table and the printer's instructions as their control
+     pictures, in the face every other listing here is in. */
+  #papertext {
+    font: var(--mono); color: var(--ink); background: var(--bg);
+    border: 1px solid var(--edge); border-radius: 5px; padding: 6px 8px;
+    margin: 8px 0 0; min-height: 3em; max-height: 40vh; overflow: auto;
+    white-space: pre-wrap; word-break: break-all;
+  }
   /* The on-screen keyboard. Sized in `em` throughout so the whole board scales
      with one font-size, which is what makes it fit a phone as well as a page:
      every cap width in keyview.js is a multiple of the same unit. */
@@ -390,7 +399,7 @@
 </div>
 
 <div class="readout">
-  <span class="lamps" id="lamps"></span>
+  <span class="lamps" id="lamps"><span class="lamp" id="prnlamp" hidden><i></i><span id="prnname"></span><b id="prncount"></b><button id="prnopen" title="What has been printed">⋯</button></span></span>
   <span id="status">loading…</span>
 </div>
 
@@ -399,7 +408,7 @@
     <button id="load" title="Open a file, or a program saved in this browser" aria-expanded="false">Load</button>
     <button id="save" title="Save the machine settings, media and disk writes — to a file, or into this browser" aria-expanded="false">Save</button>
     <button id="rec" title="Record what you do, and play it back" aria-expanded="false"><i id="reclamp"></i>Replay</button>
-    <button id="gear" title="The machine, its memory sizes, the mouse, the monitor and the volume" aria-label="Settings" aria-expanded="false"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill-rule="evenodd" d="M5.19 0.26 L6.81 0.26 L7.14 1.75 L8.20 2.19 L9.49 1.37 L10.63 2.51 L9.81 3.80 L10.25 4.86 L11.74 5.19 L11.74 6.81 L10.25 7.14 L9.81 8.20 L10.63 9.49 L9.49 10.63 L8.20 9.81 L7.14 10.25 L6.81 11.74 L5.19 11.74 L4.86 10.25 L3.80 9.81 L2.51 10.63 L1.37 9.49 L2.19 8.20 L1.75 7.14 L0.26 6.81 L0.26 5.19 L1.75 4.86 L2.19 3.80 L1.37 2.51 L2.51 1.37 L3.80 2.19 L4.86 1.75ZM6 3.00A3.00 3.00 0 1 0 6 9.00A3.00 3.00 0 1 0 6 3.00Z"/></svg></button>
+    <button id="gear" title="The machine, its memory sizes, the mouse, the printer, the monitor and the volume" aria-label="Settings" aria-expanded="false"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill-rule="evenodd" d="M5.19 0.26 L6.81 0.26 L7.14 1.75 L8.20 2.19 L9.49 1.37 L10.63 2.51 L9.81 3.80 L10.25 4.86 L11.74 5.19 L11.74 6.81 L10.25 7.14 L9.81 8.20 L10.63 9.49 L9.49 10.63 L8.20 9.81 L7.14 10.25 L6.81 11.74 L5.19 11.74 L4.86 10.25 L3.80 9.81 L2.51 10.63 L1.37 9.49 L2.19 8.20 L1.75 7.14 L0.26 6.81 L0.26 5.19 L1.75 4.86 L2.19 3.80 L1.37 2.51 L2.51 1.37 L3.80 2.19 L4.86 1.75ZM6 3.00A3.00 3.00 0 1 0 6 9.00A3.00 3.00 0 1 0 6 3.00Z"/></svg></button>
   </span>
   <button id="pause" title="Pause" aria-label="Pause"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1" width="2.6" height="10" rx=".5"/><rect x="7.4" y="1" width="2.6" height="10" rx=".5"/></svg></button>
   <span class="grp right">
@@ -511,6 +520,21 @@
   <div id="filespanel" hidden></div>
 </div>
 
+<!-- The paper: what the printer has been sent since the capture began. The
+     machine runs on under it — watching a listing come out is what it is for —
+     and it shares the page with whatever other panel is up. -->
+<div id="paper" class="panel" hidden>
+  <div class="row">
+    <span class="key" id="paperkey">Printer</span>
+    <span class="note" id="paperfacts"></span>
+    <button id="paperbin" class="sp" title="The bytes the printer was sent, as a file">Save .bin</button>
+    <button id="papercap" title="Every change on the cable and the cycle it came on: what a printer can be run from">Save capture</button>
+    <button id="paperclear" title="Start a new capture">Clear</button>
+    <button id="paperclose">Close</button>
+  </div>
+  <pre id="papertext"></pre>
+</div>
+
 <!-- The machine, rather than the program running on it: which Agat it is, what
      is fitted, and the two buttons that start it over. Touched once for a
      program, if ever, and carried by an .agc so they need not be touched
@@ -565,6 +589,13 @@
       <option value="mm8031">ММ-8031 mouse</option>
     </select>
     <label title="Steer the mouse trackpad-style instead of capturing the pointer (default on touchscreen devices)"><input type="checkbox" id="trackpad"> trackpad</label>
+  </div>
+  <div class="row" id="printerrow">
+    <span class="key">Printer</span>
+    <select id="printer" title="The printer card, and the printer its cable goes to. What is sent is kept: the lamp's ⋯ shows it">
+      <option value="">no printer</option>
+      <option value="sm6337">СМ6337</option>
+    </select>
   </div>
   <div class="row">
     <span class="key">Monitor</span>
@@ -672,8 +703,14 @@
       it carries — is <a href="edit-agc.html">edit-agc.html</a>.
     </td></tr>
     <tr><td><b><svg viewBox="0 0 12 12" aria-hidden="true"><path fill-rule="evenodd" d="M5.19 0.26 L6.81 0.26 L7.14 1.75 L8.20 2.19 L9.49 1.37 L10.63 2.51 L9.81 3.80 L10.25 4.86 L11.74 5.19 L11.74 6.81 L10.25 7.14 L9.81 8.20 L10.63 9.49 L9.49 10.63 L8.20 9.81 L7.14 10.25 L6.81 11.74 L5.19 11.74 L4.86 10.25 L3.80 9.81 L2.51 10.63 L1.37 9.49 L2.19 8.20 L1.75 7.14 L0.26 6.81 L0.26 5.19 L1.75 4.86 L2.19 3.80 L1.37 2.51 L2.51 1.37 L3.80 2.19 L4.86 1.75ZM6 3.00A3.00 3.00 0 1 0 6 9.00A3.00 3.00 0 1 0 6 3.00Z"/></svg></b></td><td>
-      Which Agat this is, its memory sizes, the mouse, the monitor, the
-      volume and <b>mute</b>, with <b>Boot</b> and <b>Reset</b>.
+      Which Agat this is, its memory sizes, the mouse, the printer, the
+      monitor, the volume and <b>mute</b>, with <b>Boot</b> and <b>Reset</b>.
+    </td></tr>
+    <tr><td><b>Printer</b></td><td>
+      Agat-9 only, and off by default. <code>PR#3</code> prints to it. Nothing
+      is drawn: what the machine sends is kept, and the lamp's
+      <code>⋯</code> shows it as text and saves it — the bytes, or the capture
+      a printer can be run from.
     </td></tr>
     <tr><td><b>Machine</b></td><td>
       The Agat-9 is 128K in 8K banks on the motherboard, plus a 128K
@@ -760,6 +797,8 @@
   var xramSel = document.getElementById('xram');
   var xram9Sel = document.getElementById('xram9');
   var mouseSel = document.getElementById('mouse');
+  var printerSel = document.getElementById('printer');
+  var printerRow = document.getElementById('printerrow');
   var monitorSel = document.getElementById('monitor');
   var kbdSel = document.getElementById('kbd');
   var layoutBtn = document.getElementById('layout');
@@ -848,19 +887,26 @@
   var MEM_CARDS = { 7: ['psrom', 'xram'], 9: ['xram9'] };
   var MEM_SEL = { psrom: psromSel, xram: xramSel, xram9: xram9Sel };
 
+  // The cards chosen by kind rather than by size: `mouse-nippel`,
+  // `printer-sm6337`. The class is the key in the address and the prefix of the
+  // card's name, and the kind is what the menu holds. An Agat-7 has no printer
+  // to offer — Machine.PRINTER_SLOTS says why.
+  var KIND_CARDS = { 7: ['mouse'], 9: ['mouse', 'printer'] };
+  var KIND_SEL = { mouse: mouseSel, printer: printerSel };
+
   // Every card class the address has a word for, in the order they are written.
-  function cardKeys(model) { return MEM_CARDS[model].concat(['mouse']); }
+  function cardKeys(model) { return MEM_CARDS[model].concat(KIND_CARDS[model]); }
 
   function stockKb(model, cls) {
     var slot = AGAT.Machine.stockSlot(model, cls);
     return AGAT.Machine.PROFILES[model].slots[slot].ram >> 10;
   }
 
-  // Where the mouse sits when it is not in the slot its model leaves free for
-  // one: a container may put it anywhere, and picking a different mouse from
-  // the menu swaps the card without moving it. Undefined is "wherever this
-  // model puts one".
-  var mouseSlot;
+  // Where a mouse or a printer sits when it is not in the slot its model leaves
+  // free for one: a container may put it anywhere, and picking a different
+  // mouse from the menu swaps the card without moving it. By class; undefined
+  // is "wherever this model puts one".
+  var kindSlot = {};
 
   // Base RAM is not a choice on an Agat-9: its 128K is fixed. The cards are, but
   // they are different cards, so each machine shows only its own — a grayed
@@ -882,6 +928,7 @@
     ramSel.disabled = nine;
     psromSel.hidden = xramSel.hidden = nine;
     xram9Sel.hidden = !nine;
+    printerRow.hidden = !nine;
   }
 
   // What the menus say the machine is fitted with, as a card layer. Absolute
@@ -893,13 +940,16 @@
     var model = Number(modelSel.value), out = {};
     // A slot a mouse was put in belongs to the machine it was put in; on the
     // way to the other model every card goes where that model puts one.
-    var slot = app && model !== app.model ? undefined : mouseSlot;
+    var moved = app && model !== app.model;
     MEM_CARDS[model].forEach(function (cls) {
       var kb = Number(MEM_SEL[cls].value);
       out[cls] = kb ? { card: cls, ram: kb * 1024 } : null;
     });
-    out.mouse = mouseSel.value
-      ? { card: 'mouse-' + mouseSel.value, slot: slot } : null;
+    KIND_CARDS[model].forEach(function (cls) {
+      var kind = KIND_SEL[cls].value;
+      out[cls] = kind
+        ? { card: cls + '-' + kind, slot: moved ? undefined : kindSlot[cls] } : null;
+    });
     return out;
   }
 
@@ -912,8 +962,8 @@
     var v = cut < 0 ? String(value) : value.slice(0, cut);
     var slot = cut < 0 ? undefined : Number(value.slice(cut + 1));
     if (!(slot >= 0 && slot <= 7)) slot = undefined;
-    if (!pick(key === 'mouse' ? mouseSel : MEM_SEL[key], v)) return false;
-    if (key === 'mouse') return v ? { card: 'mouse-' + v, slot: slot } : null;
+    if (!pick(KIND_SEL[key] || MEM_SEL[key], v)) return false;
+    if (KIND_SEL[key]) return v ? { card: key + '-' + v, slot: slot } : null;
     return Number(v) ? { card: key, ram: Number(v) * 1024, slot: slot } : null;
   }
 
@@ -921,9 +971,17 @@
   // carry is silence rather than a stock card: that is what leaves the decision
   // to the container. Only the current model's classes are read — an `xram=`
   // in the address of an Agat-9 names a card that machine does not take.
+  //
+  // Which model that is, the address may leave to the container it names, and
+  // the container has not been read yet. Then both machines' keys are: the
+  // address was written against the machine the container made, and
+  // Machine.slotsFor drops a class the machine being built has no slot for.
   function urlCards() {
     var out = {}, any = false;
-    cardKeys(Number(modelSel.value)).forEach(function (key) {
+    var keys = url.model || !agcUrl ? cardKeys(Number(modelSel.value))
+             : cardKeys(7).concat(cardKeys(9));
+    keys.forEach(function (key) {
+      if (key in out) return;
       if (url[key] === undefined) return;
       var e = readCard(key, url[key]);
       if (e === false) return;
@@ -953,12 +1011,13 @@
   }
 
   // What a card key says about a machine: kilobytes for the memory cards, the
-  // kind for the mouse, `0` and the empty string for one that is not fitted,
-  // and a `:slot` suffix for a card that is not where this model puts one.
+  // kind for a mouse or a printer, `0` and the empty string for one that is not
+  // fitted, and a `:slot` suffix for a card that is not where this model puts
+  // one.
   function cardKey(key, slots, model) {
     var M = AGAT.Machine, n = M.slotOfClass(slots, key);
-    if (n < 0) return key === 'mouse' ? '' : '0';
-    var v = key === 'mouse' ? slots[n].card.slice(6)
+    if (n < 0) return KIND_SEL[key] ? '' : '0';
+    var v = KIND_SEL[key] ? slots[n].card.slice(key.length + 1)
           : String((slots[n].ram || 0) >> 10);
     return n === M.stockSlot(model, key) ? v : v + ':' + n;
   }
@@ -1002,6 +1061,7 @@
     // the standard machine and never whatever was showing a moment ago.
     modelSel.value = '7';
     mouseSel.value = '';
+    printerSel.value = '';
     monitorSel.value = AGAT.MONITOR_DEFAULT;
     kbdSel.value = '';
     pick(modelSel, url.model);
@@ -1019,8 +1079,10 @@
     // one is picking it. Kept, because a container the address names is loaded
     // long after this and these are what it is to be overruled with.
     urlCardLayer = urlCards();
-    mouseSlot = urlCardLayer && urlCardLayer.mouse
-      ? urlCardLayer.mouse.slot : undefined;
+    kindSlot = {};
+    for (var cls in KIND_SEL) {
+      if (urlCardLayer && urlCardLayer[cls]) kindSlot[cls] = urlCardLayer[cls].slot;
+    }
     // A board cut to a control group cannot be picked yet — the container that
     // names the groups has not been read. syncKbd applies it once it has.
     wantKbd = pick(kbdSel, url.kbd) ? '' : (url.kbd || '');
@@ -1100,10 +1162,13 @@
     });
     // A container can put a mouse in any slot it likes; the menu says which
     // mouse, not where, so it follows whichever slot the card turned up in and
-    // remembers the slot for the next thing the menu builds.
-    var mn = AGAT.Machine.slotOfClass(app.slots, 'mouse');
-    mouseSel.value = mn < 0 ? '' : app.slots[mn].card.slice(6);
-    mouseSlot = mn < 0 ? undefined : mn;
+    // remembers the slot for the next thing the menu builds. A printer's the
+    // same.
+    for (var cls in KIND_SEL) {
+      var kn = AGAT.Machine.slotOfClass(app.slots, cls);
+      KIND_SEL[cls].value = kn < 0 ? '' : app.slots[kn].card.slice(cls.length + 1);
+      kindSlot[cls] = kn < 0 ? undefined : kn;
+    }
     pick(monitorSel, app.monitor);
   }
   syncMachineUI();
@@ -1369,6 +1434,7 @@
   xramSel.addEventListener('change', applyModel);
   xram9Sel.addEventListener('change', applyModel);
   mouseSel.addEventListener('change', applyModel);
+  printerSel.addEventListener('change', applyModel);
 
   // The monitor is not part of the machine, so changing it repaints rather
   // than rebuilds: the program keeps running, only the colors move.
@@ -2407,6 +2473,112 @@
 
   document.getElementById('filesclose').addEventListener('click', closeFiles);
 
+  // ---- the printer ------------------------------------------------------------
+  //
+  // A lamp after the drives', lit while bytes are going out, with how many have
+  // gone beside it; and under its ⋯ the paper — AGAT.Printer.text's reading of
+  // the capture — with the two ways of taking it away. The capture is the
+  // cable's and runs from when the machine was built, a state restored or Clear
+  // pressed, whichever came last.
+  var prnLampEl = document.getElementById('prnlamp');
+  var prnNameEl = document.getElementById('prnname');
+  var prnCountEl = document.getElementById('prncount');
+  var prnOpenEl = document.getElementById('prnopen');
+  var paperEl = document.getElementById('paper');
+  var paperFactsEl = document.getElementById('paperfacts');
+  var paperTextEl = document.getElementById('papertext');
+  var PAPER_TAIL = 16000;                // characters of it kept on the page
+  var paperShown = -1, paperAt = 0;
+
+  // The text is worked out of the whole capture, so it is redrawn when the
+  // count has moved and at most twice a second — a screen dump is a hundred
+  // thousand bytes arriving as fast as the ROM can strobe them.
+  function showPaper(p, force) {
+    var now = Date.now();
+    if (!force && (p.count === paperShown || now - paperAt < 500)) return;
+    var text = p.count ? AGAT.Printer.text(app.printerCard().capture()) : '';
+    paperShown = p.count;
+    paperAt = now;
+    document.getElementById('paperkey').textContent = p.name;
+    paperFactsEl.textContent = p.count
+      ? p.count + ' byte' + (p.count === 1 ? '' : 's') : 'nothing sent';
+    // Pinned to the end while it was at the end, as a terminal is: a reader
+    // who has scrolled back is reading.
+    var pinned = paperTextEl.scrollTop + paperTextEl.clientHeight >=
+                 paperTextEl.scrollHeight - 4;
+    paperTextEl.textContent = text.length > PAPER_TAIL
+      ? '…' + text.slice(-PAPER_TAIL) : text;
+    if (pinned) paperTextEl.scrollTop = paperTextEl.scrollHeight;
+  }
+
+  function closePaper() {
+    if (paperEl.hidden) return;
+    paperEl.hidden = true;
+    prnOpenEl.setAttribute('aria-expanded', 'false');
+  }
+
+  function syncPrinter() {
+    var p = app.printerLamp();
+    if (prnLampEl.hidden !== !p) prnLampEl.hidden = !p;
+    if (!p) { closePaper(); return; }
+    var cls = 'lamp' + (app.running && p.lamp ? ' busy' : '');
+    var count = p.count ? String(p.count) : '';
+    var title = 'slot ' + p.slot + ' — ' + p.name + ', ' +
+                (p.count ? p.count + ' bytes sent' : 'nothing sent');
+    var mark = paperEl.hidden ? '' : 'on';
+    if (prnLampEl.className !== cls) prnLampEl.className = cls;
+    if (prnLampEl.title !== title) prnLampEl.title = title;
+    if (prnNameEl.textContent !== p.name) prnNameEl.textContent = p.name;
+    if (prnCountEl.textContent !== count) prnCountEl.textContent = count;
+    if (prnOpenEl.className !== mark) prnOpenEl.className = mark;
+    if (!paperEl.hidden) showPaper(p, false);
+  }
+
+  prnOpenEl.addEventListener('click', function () {
+    if (!paperEl.hidden) { closePaper(); syncPrinter(); return; }
+    if (!app.printerLamp()) return;
+    paperEl.hidden = false;
+    prnOpenEl.setAttribute('aria-expanded', 'true');
+    showPaper(app.printerLamp(), true);
+    syncPrinter();
+  });
+  document.getElementById('paperclose').addEventListener('click', function () {
+    closePaper();
+    syncPrinter();
+  });
+
+  // Out of the page, which for bytes is a download. octet-stream for the JSON
+  // too, for the reason Save gives: a browser that believes the type over the
+  // name renames the file.
+  function handOver(name, parts) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' }));
+    a.download = name;
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+    say('saved ' + name);
+  }
+
+  function paperName(tail) {
+    return (app.agcName().replace(/\.agc$/, '') || 'agat') + tail;
+  }
+
+  document.getElementById('paperbin').addEventListener('click', function () {
+    var card = app.printerCard();
+    if (card) handOver(paperName('-printed.bin'), [AGAT.Printer.bytes(card.capture())]);
+  });
+  document.getElementById('papercap').addEventListener('click', function () {
+    var card = app.printerCard();
+    if (card) handOver(paperName('-capture.json'), [JSON.stringify(card.capture())]);
+  });
+  document.getElementById('paperclear').addEventListener('click', function () {
+    var card = app.printerCard();
+    if (!card) return;
+    card.cable.clear();
+    showPaper(app.printerLamp(), true);
+    syncPrinter();
+  });
+
   function syncLamps() {
     var list = app.driveLamps(), i;
     for (i = lampEls.length; i < list.length; i++) {
@@ -2428,7 +2600,7 @@
       // is rebuilt for a different model and the elements outlive one machine.
       lock.addEventListener('click', toggleLock);
       files.addEventListener('click', openFiles);
-      lampsEl.appendChild(el);
+      lampsEl.insertBefore(el, prnLampEl);  // the printer's stays last
       lampEls.push(el);
       nameEls.push(name);
       trackEls.push(trk);
@@ -2441,6 +2613,7 @@
     for (i = list.length; i < lampEls.length; i++) {
       lampEls[i].hidden = true;
     }
+    syncPrinter();
     for (i = 0; i < list.length; i++) {
       var d = list[i];
       lampEls[i].hidden = false;

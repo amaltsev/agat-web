@@ -229,6 +229,22 @@
     return null;
   };
 
+  // The printer card, if the machine has one, and what its lamp shows: the
+  // printer by name, whether bytes are going out now, how many have.
+  App.prototype.printerCard = function () {
+    var m = this.machine, s;
+    if (!m) return null;
+    for (s = 0; s < 8; s++) if (m.cards[s] && m.cards[s].isPrinter) return m.cards[s];
+    return null;
+  };
+
+  App.prototype.printerLamp = function () {
+    var c = this.printerCard();
+    if (!c) return null;
+    return { slot: c.slot, name: c.name, count: c.count(),
+             lamp: c.lamp(this.machine.cpu.cycles) };
+  };
+
   // Why a mouse is doing nothing, in one line each. A mouse has two halves that
   // fail identically on screen — the page not feeding the card, and the program
   // not reading it — and the machine cannot tell you which, so this counts both

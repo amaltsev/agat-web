@@ -146,7 +146,7 @@ be taken off or put onto it with — see
 
 The **⚙** holds the settings a machine is run under rather than driven by: the
 volume, the machine's memory sizes, which monitor it is plugged into, and
-whether it has a mouse. The video interrupt is not among them — it comes off
+whether it has a mouse or a printer. The video interrupt is not among them — it comes off
 the line counter, exactly as the boards produce it, and there is nothing to
 choose. See [HARDWARE.md](HARDWARE.md#the-delivery-model).
 
@@ -180,6 +180,17 @@ program that draws no cursor until it has been given a button looks exactly like
 a mouse that does not work. MouseGraf, for the record, starts on the right
 button and draws with the left.
 
+**Printer** fits the Agat-9's printer card with the cable of the printer named —
+the СМ6337, the one most machines came with — in slot 3, so `PR#3` prints. There
+is no printer on the end of it: what the machine sends is kept, a lamp beside
+the drives' counts the bytes, and its **⋯** is the paper — the text, read back
+through that printer's code table, with an instruction to the printer shown as
+`␛` and not obeyed. **Save .bin** is the bytes the printer was sent; **Save
+capture** is every change on the cable and the cycle it came on, which is what
+a printer can be run from; **Clear** starts again. The Agat-7 is not offered
+one: its DOS will not `PR#` to this card. See
+[HARDWARE.md](HARDWARE.md#the-printer-card).
+
 Every one of those settings rides in the address, so a machine that runs a
 program properly is a bookmark:
 
@@ -191,7 +202,8 @@ are written — the standard Agat-7 has an address with nothing in it at all.
 `model` is 7 or 9; `ram` is base RAM in KB — 32, 64 or 128, Agat-7 only, since
 the Agat-9 is always 128K; `psrom` and `xram` size the two Agat-7 memory cards
 in KB and `xram9` the Agat-9's, with `0` for a slot left empty; `mouse` is
-`nippel`, `mars`, `mars-rom` or `mm8031`, and empty for no mouse. A card can be
+`nippel`, `mars`, `mars-rom` or `mm8031`, and empty for no mouse; `printer` is
+`sm6337`, Agat-9 only. A card can be
 given a slot of its own — `mouse=nippel:3` — for a machine that had one
 somewhere other than the slot this page leaves free.
 

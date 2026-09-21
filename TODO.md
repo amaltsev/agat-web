@@ -40,12 +40,16 @@
   - A write *inside* a take, which is the same diff plus keeping a replay's
     writes out of the patches that get saved.
 * Printer support - a lot more details on https://gsqsoft.atlassian.net/browse/AGT-8
-  - The card and a capture of what it is sent are in (`src/printer.js`,
-    `check.js printer`), reachable from a tool's slot map only.
-  - The page: the card in the gear popup, the address and `src/agc.js`'s card
-    list; a capture that can be seen and saved, `AGAT.Printer.bytes` as the
-    `.bin`; whether an Agat-9 comes with the card, which agat-emulator's does,
-    in slot 4 — where a mouse goes here.
+  - The card, a capture of what it is sent, and the page's Printer row, lamp
+    and paper are in (`src/printer.js`, `check.js printer`).
+  - The printer itself: a СМ6337 as a separate VM on the end of the cable, fed
+    from a saved capture first and live after — the gear's Printer row is where
+    it is chosen, and `s` events are BUSY coming back. Its character generator
+    against `AGAT.Printer.text`'s ГОСТ table is the first thing to check; the
+    firmware dumps are at oldpc.su/pc/sm/sm6337.
+  - The capture as a tap on the cable rather than the cable, when there is a
+    second cable to tap.
+  - The ROM's Ctrl-W graphics dump (`$C864`), not yet exercised.
   - The mice as cables on `AGAT.Printer` rather than cards of their own; a
     saved state's mouse entry carries `portA`/`portB` and would need moving.
   - The ППИ card, Фг3.089.106: an 8255 in mode 0 with the loopback jumper

@@ -2186,9 +2186,9 @@ async function urlkeysCmd(roms) {
     set value(v) { this._value = String(v); },
   });
 
-  let modelSel, ramSel, psromSel, xramSel, xram9Sel, mouseSel, kbdSel,
-      monitorSel;
-  let mouseSlot, url, agcUrl, urlCardLayer, wantKbd, app;
+  let modelSel, ramSel, psromSel, xramSel, xram9Sel, mouseSel, printerSel,
+      printerRow, kbdSel, monitorSel;
+  let kindSlot, url, agcUrl, urlCardLayer, wantKbd, app;
   const location = { hash: '', replace(h) { this.hash = h; } };
   global.AGAT = A;
   const document = { title: '' };
@@ -2203,7 +2203,7 @@ async function urlkeysCmd(roms) {
                    'applyModel']) {
     eval(grab(f, '  function '));
   }
-  for (const v of ['MEM_CARDS', 'MEM_SEL']) eval(grab(v, '  var '));
+  for (const v of ['MEM_CARDS', 'MEM_SEL', 'KIND_CARDS', 'KIND_SEL']) eval(grab(v, '  var '));
 
   let pass = 0, fail = 0;
   const eq = (what, got, want) => {
@@ -2268,12 +2268,15 @@ async function urlkeysCmd(roms) {
     psromSel = sel([16, 32, 48, 64, 128, 0]); xramSel = sel([16, 32, 48, 64, 128, 0]);
     xram9Sel = sel([32, 64, 128, 0]);
     mouseSel = sel(['', 'nippel', 'mars', 'mars-rom', 'mm8031']);
+    printerSel = sel(['', 'sm6337']);
+    printerRow = { hidden: false };
     kbdSel = sel(['', 'agat', 'pc', 'used']);
     // From AGAT.MONITORS rather than a list written out here, so a monitor
     // added to the table is one this menu already offers. Its first key is
     // MONITOR_DEFAULT, which is what sel() takes as the value to start at.
     monitorSel = sel(Object.keys(A.MONITORS));
-    MEM_SEL = { psrom: psromSel, xram: xramSel, xram9: xram9Sel }; };
+    MEM_SEL = { psrom: psromSel, xram: xramSel, xram9: xram9Sel };
+    KIND_SEL = { mouse: mouseSel, printer: printerSel }; };
 
   // --- a machine and no container: everything it is, written out -------------
   start();
@@ -2305,6 +2308,31 @@ async function urlkeysCmd(roms) {
   eq('...which is where it is fitted',
      A.Machine.slotOfClass(app.slots, 'mouse'), 3);
 
+  // A printer is a card chosen by kind as a mouse is, on the one machine that
+  // takes one.
+  eq('a printer is a difference', await open('#model=9&printer=sm6337'),
+     '#model=9&printer=sm6337');
+  eq('and is fitted in the slot the Agat-9 has left', fitted(),
+     ['2:xram9', '3:printer-sm6337', '5:fdd840', '6:fdd140']);
+  eq('...with the ROM the monitor finds a printer by, and that printer\'s cable',
+     [app.machine.read(0xc300), app.printerCard().cable.jumpers, app.printerLamp().name],
+     [0x18, 0x04, 'СМ6337']);
+  eq('the menu says which', [printerSel.value, printerRow.hidden], ['sm6337', false]);
+  eq('a printer beside a mouse is two cards',
+     [await open('#model=9&mouse=nippel&printer=sm6337'), fitted()],
+     ['#model=9&mouse=nippel&printer=sm6337',
+      ['2:xram9', '3:printer-sm6337', '4:mouse-nippel', '5:fdd840', '6:fdd140']]);
+  eq('a printer nobody makes is not a choice', await open('#model=9&printer=laser'),
+     '#model=9');
+  eq('an Agat-7 is not offered one', await open('#printer=sm6337'), '#');
+  eq('...and has none', [A.Machine.slotOfClass(app.slots, 'printer'), printerRow.hidden],
+     [-1, true]);
+  await open('#model=9&printer=sm6337');
+  modelSel.value = '7';
+  applyModel();
+  eq('a printer does not follow the machine to an Agat-7',
+     [location.hash, A.Machine.slotOfClass(app.slots, 'printer')], ['#', -1]);
+
   // --- a container the address names -----------------------------------------
   start();
   eq('a container running as it asks says only which container',
@@ -2328,6 +2356,18 @@ async function urlkeysCmd(roms) {
   eq('a mouse taken away has to be said out loud',
      location.hash, '#agc=examples%2FKlondike.agc&xram9=64&mouse=');
   eq('and is gone', A.Machine.slotOfClass(app.slots, 'mouse'), -1);
+
+  // What the page wrote it has to be able to read: the model that says which
+  // cards the address may name is the container's, which is not known until
+  // the container is.
+  eq('an address with a container and an Agat-9 card reopens as written',
+     [await open('#agc=examples%2FKlondike.agc&xram9=64'),
+      app.slots[A.Machine.slotOfClass(app.slots, 'xram9')].ram >> 10],
+     ['#agc=examples%2FKlondike.agc&xram9=64', 64]);
+  eq('...and so does one with a printer',
+     [await open('#agc=examples%2FTESTKOM9_840.agc&printer=sm6337'),
+      A.Machine.slotOfClass(app.slots, 'printer')],
+     ['#agc=examples%2FTESTKOM9_840.agc&printer=sm6337', 3]);
 
   eq('an address may put the container on the other machine',
      await open('#agc=examples%2FKlondike.agc&model=7'),

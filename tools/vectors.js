@@ -467,6 +467,55 @@ function eq(what, got, want) {
   eq('slot 3 over it', m.read(0xc808), 0x01);
   m.write(0xcfff, 0);
   eq('$CFFF reaches both', [lo.romMode, hi.romMode, m.read(0xc808)], [1, 1, 0]);
+  // Which printer: a fitting is `printer-<kind>` as a mouse is `mouse-<kind>`,
+  // one class, in the slot the Agat-9 has left and nowhere on an Agat-7.
+  eq('a printer is a class', ['printer', 'printer-sm6337', 'mouse-mars', 'fdd140']
+     .map(A.Machine.classOf), ['printer', 'printer', 'mouse', 'fdd140']);
+  eq('...with a slot on the Agat-9 alone',
+     [A.Machine.stockSlot(9, 'printer'), A.Machine.stockSlot(7, 'printer')], [3, -1]);
+  eq('the СМ6337 is its cable', [A.Printer.kindOf('printer-sm6337').jumpers,
+     A.Printer.kindOf('printer-laser'), A.Printer.kindOf('mouse-mars')], [0x04, null, null]);
+  const fitted = new A.Machine({ model: 9 });
+  fitted.fit(A.Machine.resolveSlots(9, A.Machine.slotsFor(9,
+    { printer: { card: 'printer-sm6337' } }, 9)), { mouse: rom });
+  eq('...fitted by name', [fitted.cards[3].name, fitted.cards[3].cable.jumpers,
+     fitted.read(0xc300)], ['СМ6337', 0x04, 0x18]);
+  eq('a container may name it, and not the bare card',
+     [!!A.agc.CARDS['printer-sm6337'], !!A.agc.CARDS.printer], [true, false]);
+
+  // The lamp: lit for a quarter of a second of machine time after a byte, and
+  // a count that is the capture's.
+  const lit = new A.Printer({});
+  lit.write(1, 0xc3, 0);
+  eq('the lamp is dark with nothing sent', [lit.lamp(1e6), lit.count()], [0, 0]);
+  lit.write(0, 0x41, 1e6); lit.write(1, 0x4b, 1e6 + 10); lit.write(1, 0xc3, 1e6 + 20);
+  eq('...lit after a byte, and for a quarter of a second',
+     [lit.lamp(1e6 + 30), lit.lamp(1e6 + A.CPU_HZ / 4 + 20), lit.count()], [2, 0, 1]);
+  lit.cable.clear();
+  eq('a cleared capture counts from nothing', [lit.count(), lit.lamp(1e6 + 30)], [0, 0]);
+
+  // The paper: the bytes back through the cable's code table. The rows are
+  // the ROM's own, from `check.js printer`'s goldens — the test's letters in
+  // the order it sends them.
+  const hexes = (h) => h.split(' ').map((v) => parseInt(v, 16));
+  const typed = (jumpers, row) => ({
+    jumpers: jumpers, latches: [0, 0xc3],
+    events: [].concat(...hexes(row).map((v) => [[1, 'd', v], [1, 'c', 0x4b], [1, 'c', 0xc3]])),
+  });
+  const CAPS = 'АБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ';
+  eq('ГОСТ reads back', A.Printer.text(typed(0x04,
+     'b0 b1 c6 b4 b5 c4 b3 c5 b8 b9 ba bb bc bd be bf cf c0 c1 c2 c3 b6 b2 cc cb b7 c8 cd c9 c7 ca')), CAPS);
+  eq('КОИ reads back', A.Printer.text(typed(0x00,
+     'e1 e2 e3 e4 e5 e6 e7 e8 e9 ea eb ec ed ee ef f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 fa fb fc fd fe ff')), CAPS);
+  eq('CPA-80 reads back, its А a Latin one', A.Printer.text(typed(0x20,
+     '41 80 96 83 84 94 82 95 88 89 8a 8b 8c 8d 8e 8f 9f 90 91 92 93 86 81 9c 9b 87 98 9d 99 97 9a')),
+     'A' + CAPS.slice(1));
+  eq('FX-85 reads back', A.Printer.text(typed(0x24,
+     'a1 a2 b8 a5 a6 b6 a4 b7 aa ab ac ad ae af b0 b1 c1 b2 b3 b4 b5 a8 a3 be bd a9 ba bf bb b9 bc')), CAPS);
+  eq('small letters too', A.Printer.text(typed(0x04, 'd0 d1 e6 ef')), 'абця');
+  eq('an instruction to the printer is shown and not obeyed',
+     A.Printer.text(typed(0x04, '41 0a 1b 45 0d 7f 99')), 'A\n\u241bE\u240d\u2421\u00b7');
+
   eq('resolveSlots keeps what is on the cable',
      A.Machine.resolveSlots(9, { 3: { card: 'printer', jumpers: 0x24, busy: 50, ready: false } })[3],
      { card: 'printer', jumpers: 0x24, busy: 50, ready: false });
