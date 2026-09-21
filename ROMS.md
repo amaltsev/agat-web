@@ -1,8 +1,12 @@
 # Bundled ROMs
 
-`roms/roms.js` embeds eight binary blobs, ~9 KB gzipped, so that cloning the
+`roms/roms.js` embeds eleven binary blobs, ~25 KB gzipped, so that cloning the
 repository and opening `index.html` is enough to run something. None of it is
 ours. Regenerate with `python3 tools/build_roms.py --data <agat-emulator data dir>`.
+
+The first eight are the Agat's own and come from another project's data tree.
+The last three are the СМ6337 printer's firmware, which comes from neither, and
+are checked in under `roms/sm6337` so the generator needs no second download.
 
 | key | file | bytes | md5 |
 |---|---|---|---|
@@ -14,8 +18,11 @@ ours. Regenerate with `python3 tools/build_roms.py --data <agat-emulator data di
 | `mouse` | `roms/cm6337.rom` | 2048 | `99073a7dfe03a67a0c6625619b2c0844` |
 | `font7` | `fnts/agathe7.fnt` | 2048 | `746e4e13e003f4d85be22c72c26fec7e` |
 | `font9` | `fnts/agathe9.fnt` | 2048 | `3394cec9b91432a7e97da461a5e6a39f` |
+| `sm6337d27` | `roms/sm6337/SM6337.D27` | 8192 | `f3e56498db51a60e471f2009ec97411f` |
+| `sm6337d28` | `roms/sm6337/SM6337.D28` | 8192 | `992692820c6087b88da5d26f2a458d1f` |
+| `sm6337d29` | `roms/sm6337/SM6337.D29` | 8192 | `a24b67d4a3f5f49fab612ab5f91c72e9` |
 
-Paths are relative to the data tree of **Agat Emulator** by NOP
+The first eight paths are relative to the data tree of **Agat Emulator** by NOP
 (<https://sourceforge.net/projects/agatemulator/>, GPLv2), as shipped in its
 `agat-emulator-data` package.
 
@@ -68,6 +75,23 @@ emulator would not exist without them. Specific debts are noted in the source
 where they apply — `baseram.c` for the two memory maps, `videoprocs.c`,
 `videosel7.c` and `videosel9.c` for the video, `fdd.c` and `fdd1.c` for the two
 floppy controllers, and `dsk2nib.c` / `dsk2hfe.c` for the sector encoders.
+
+### `sm6337d27`, `sm6337d28`, `sm6337d29`: the printer's own firmware
+
+Three К573РФ6А of 8K from a **СМ6337** matrix printer, dumped and published at
+<https://oldpc.su/pc/sm/sm6337/index.html> as `6337rom.rar`. They are the
+printer's whole program: D27 and D28 are 8080 code and the 9x11 font, D29 is
+the 18x23 font that quality print uses. `src/sm6337.js` runs them, and
+[SM6337.md](SM6337.md) says what the machine around them is.
+
+Not to be confused with the `mouse` key above. agat-emulator's file for that
+one is also called `cm6337.rom`, but it is the 2K ROM on the **Agat's** printer
+card — the driver that talks *to* a СМ6337 over the cable. One is the host's
+end, the other is the printer's.
+
+The same page has a second set for the СМ6337.06 (`cm6337_firmwares.zip`,
+`015М` and `015-01М`) and a test EPROM; neither is bundled and neither has been
+run here.
 
 The ROMs themselves are Soviet-era firmware whose copyright status is unclear;
 they are redistributed here on the same basis as the two projects above. If you

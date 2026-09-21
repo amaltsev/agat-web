@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate roms/roms.js from an Agat Emulator data tree.
+"""Generate roms/roms.js from an Agat Emulator data tree and roms/sm6337.
 
   python3 tools/build_roms.py [--data DIR] [--check]
 
@@ -8,8 +8,11 @@ directory containing roms/ and fnts/. As a fallback each blob can also be
 taken from an AgatF distribution directory (--agatf), because the two projects
 ship byte-identical ROMs — see ROMS.md.
 
+The СМ6337 printer's own firmware is not in either of those and is checked in
+under roms/sm6337 instead, so those three keys need no --data.
+
 Everything lands in one <script> as gzip+base64 so the page runs from file://
-with no build step and no fetch. Total is around 11 KB.
+with no build step and no fetch. Total is around 26 KB.
 """
 import argparse
 import base64
@@ -34,6 +37,17 @@ BLOBS = {
     'mouse':    ('roms/cm6337.rom',     '',                     2048),
     'font7':    ('fnts/agathe7.fnt',    'agatF-font7-g-32.bin', 2048),
     'font9':    ('fnts/agathe9.fnt',    'agatF-font9-32.bin',   2048),
+}
+
+# key -> (path within this repo, expected size). The СМ6337's three EPROMs, as
+# dumped at oldpc.su/pc/sm/sm6337. They are the printer's firmware and have
+# nothing to do with the `mouse` key above, which is the ROM on the Agat's own
+# printer card — agat-emulator calls that file cm6337.rom after the printer it
+# drives. See ROMS.md.
+REPO_BLOBS = {
+    'sm6337d27': ('roms/sm6337/SM6337.D27', 8192),
+    'sm6337d28': ('roms/sm6337/SM6337.D28', 8192),
+    'sm6337d29': ('roms/sm6337/SM6337.D29', 8192),
 }
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -63,6 +77,15 @@ def main(argv):
     args = ap.parse_args(argv)
 
     found, rows = {}, []
+    for key, (rel, size) in REPO_BLOBS.items():
+        path = os.path.join(ROOT, rel)
+        if not os.path.exists(path):
+            raise SystemExit('cannot find %s (%s)' % (key, rel))
+        blob = open(path, 'rb').read()
+        if len(blob) != size:
+            raise SystemExit('%s: expected %d bytes, got %d' % (path, size, len(blob)))
+        found[key] = blob
+        rows.append((key, path, len(blob), hashlib.md5(blob).hexdigest()))
     for key, (rel, alt, size) in BLOBS.items():
         path = find(args.data, args.agatf, rel, alt)
         if not path:
