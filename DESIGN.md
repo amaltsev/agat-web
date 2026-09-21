@@ -105,6 +105,10 @@ Load order matters only in that a module's dependencies must already be on
 | `font.js` | glyph blitting; keeps `{font, m0}` together |
 | `mouse.js` | the three mice on their four fittings, and the pointer and touch input that feeds them |
 | `printer.js` | the printer card Фг3.089.174 — two latches, a status buffer, the 2K ROM behind `$C800` — the cable on the end of it, which printer that cable goes to, the capture that is the only cable there is, and the capture read back as bytes and as text |
+| `cpu8080.js` | Intel 8080, the КР580ВМ80А. T-state counts, and an interrupt acknowledge that fetches from whoever asked. Passes TST8080, 8080PRE, CPUTEST and 8080EXM. |
+| `i8253.js` | КР580ВИ53 timer, modes 0, 2 and 3. Counters are wired by their owner and jump from edge to edge. |
+| `i8259.js` | КР580ВН59 interrupt controller, one chip, fully nested, CALL vectors. |
+| `sm6337.js` | the СМ6337 printer: the control board around its own firmware, and the mechanism as steps and strikes. [SM6337.md](SM6337.md) |
 | `keyboard.js` | browser `code` → scancode → Agat keymap, and the same table read backwards |
 | `keyview.js` | the on-screen keyboard: three boards over that one table, and the container's controls as a card |
 | `info.js` | the card under the controls: what the container says it is |
@@ -1339,6 +1343,8 @@ Everything runs headlessly against the shipping source.
 
 ```sh
 node tools/cputest.js               # Klaus Dormann 6502 functional test
+node tools/cputest8080.js           # the 8080 test programs; the exerciser is minutes
+node tools/sm6337.js --text 'A\r\n'  # the printer on the bench, drawn to tmp/sm6337.png
 node tools/vectors.js               # pure-function tests, about a second
 node tools/check.js modules         # the pages vs tools/modules.js, and every
                                     # name a page calls against what it defines

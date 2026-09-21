@@ -42,11 +42,19 @@
 * Printer support - a lot more details on https://gsqsoft.atlassian.net/browse/AGT-8
   - The card, a capture of what it is sent, and the page's Printer row, lamp
     and paper are in (`src/printer.js`, `check.js printer`).
-  - The printer itself: a СМ6337 as a separate VM on the end of the cable, fed
-    from a saved capture first and live after — the gear's Printer row is where
-    it is chosen, and `s` events are BUSY coming back. Its character generator
-    against `AGAT.Printer.text`'s ГОСТ table is the first thing to check; the
-    firmware dumps are at oldpc.su/pc/sm/sm6337.
+  - The printer itself runs headlessly: the factory firmware on `src/sm6337.js`
+    homes, takes bytes over ИРПР-М and strikes needles ([SM6337.md](SM6337.md),
+    `tools/sm6337.js`, `check.js sm6337`).
+  - The СМ6337 as a cable on `AGAT.Printer`, fed from a saved capture first and
+    live after — the gear's Printer row is where it is chosen, and `s` events
+    are BUSY coming back. Its character generator against `AGAT.Printer.text`'s
+    ГОСТ table is the first thing to check.
+  - The printer on the screen: the head and a few lines of paper moving, and
+    whole sheets as PDF.
+  - SM6337.md's "Not settled": the paper step rate, needle flight time, the
+    serial port, the head fault, the .06 firmware and its schematic album.
+  - Reading a printed page back as text, which would make the switch report an
+    oracle in words rather than in dot counts.
   - The capture as a tap on the cable rather than the cable, when there is a
     second cable to tap.
   - The ROM's Ctrl-W graphics dump (`$C864`), not yet exercised.

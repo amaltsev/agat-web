@@ -28,6 +28,10 @@
 //   node tools/check.js dosnew                   a disk formatted here, written
 //                                                to by the DOS on TESTKOM9_840
 //                                                and read back; slow
+//   node tools/check.js sm6337                   the СМ6337 itself: power-on, the
+//                                                switch report it prints, pitch,
+//                                                line feed and which way each
+//                                                pass goes
 //   node tools/check.js printer                  the printer card: the factory
 //                                                test's ТЕСТ 'ПЕЧАТЬ', and what
 //                                                it put on the cable; slow
@@ -1985,6 +1989,172 @@ async function dosnewCmd() {
 // other jumpers — which ends in ?NEXT БЕЗ FOR when the answer is typed, the
 // GOSUB that led there being gone, and harms nothing.
 //
+// The СМ6337 on the end of the cable, judged by what it does rather than by how
+// it is written: it is the factory firmware that decides, and the only thing
+// under test is whether the board around it is wired the way the machine was.
+//
+// The oracle that costs nothing is the printer's own: hold ТЕСТ at power-on and
+// it prints the state of its switches (РЭ рис. 11.1), so a run against two
+// different switch settings has to differ in the rows those switches name and
+// nowhere else. The rest is arithmetic the manuals give a figure for — the
+// pitch in steps, the line feed in steps, which direction a pass goes.
+//
+let sm6337Failed = false;
+
+if (cmd === 'sm6337') {
+  H.loadRoms(ctx).then(sm6337Cmd).catch(die);
+  return;
+}
+
+function sm6337Cmd(roms) {
+  const A = ctx.AGAT;
+  let pass = 0;
+  const eq = (what, got, want) => {
+    const g = JSON.stringify(got), w = JSON.stringify(want);
+    if (g === w) { pass++; return; }
+    sm6337Failed = true;
+    console.log('FAIL ' + what + '\n  got  ' + g + '\n  want ' + w);
+  };
+
+  // Power on, hold a key if asked, send the bytes as a host does — a byte
+  // whenever BUSY is low — and let it finish. Everything struck is kept, with
+  // the pass it was struck on.
+  const print = (text, opts) => {
+    opts = opts || {};
+    const p = new A.SM6337(roms, opts);
+    const out = { strikes: [], lamps: [], feeds: 0, x0: null, turns: 0 };
+    if (opts.watch) opts.watch(p);
+    let dir = 0, lastX = p.x;
+    p.onCarriage = (x) => { const d = Math.sign(x - lastX); if (d && d !== dir) out.turns++; dir = d; lastX = x; };
+    p.onPaper = () => { out.feeds++; };
+    p.onLamp = (n, lit) => { out.lamps.push(n + (lit ? '+' : '-')); };
+    p.onStrike = (n, x, y) => { out.strikes.push({ n: n, x: x, y: y, dir: dir }); };
+    if (opts.key) p.key(opts.key, true);
+    p.cpu.reset();
+    p.run(1.5);                         // the power-on routine, §7.7, runs inside this
+    out.x0 = p.x;
+    out.bootTurns = out.turns;
+    if (opts.key) p.key(opts.key, false);
+    const b = Buffer.from(text || '', 'latin1');
+    let i = 0;
+    const limit = p.cpu.cycles + 600 * A.SM6337.HZ;
+    while (i < b.length && p.cpu.cycles < limit) { if (p.send(b[i])) i++; p.run(0.0001); }
+    out.sent = i;
+    p.run(opts.seconds === undefined ? 6 : opts.seconds);
+    out.p = p;
+    out.unsupported = p.pic.unsupported + p.d17.unsupported + p.d24.unsupported;
+    // One entry per row of text. Quality print (§4.9) lays a row down in two
+    // passes two paper steps apart, so a band is not a row; bands that close
+    // together are the same row seen twice.
+    const bands = [];
+    for (const s of out.strikes) {
+      let b = bands[bands.length - 1];
+      if (!b || b.y !== s.y) bands.push(b = { y: s.y, n: 0, lo: Infinity, hi: -Infinity, r: 0, l: 0 });
+      b.n++; b.lo = Math.min(b.lo, s.x); b.hi = Math.max(b.hi, s.x);
+      s.dir > 0 ? b.r++ : b.l++;
+    }
+    out.bands = bands;
+    out.lines = [];
+    for (let i = 0; i < bands.length; i++) {
+      const b = bands[i], next = bands[i + 1];
+      const l = { y: b.y, n: b.n, lo: b.lo, hi: b.hi, r: b.r, l: b.l, passes: 1 };
+      if (next && next.y - b.y === 2) {
+        l.n += next.n; l.lo = Math.min(l.lo, next.lo); l.hi = Math.max(l.hi, next.hi);
+        l.r += next.r; l.l += next.l; l.passes = 2; i++;
+      }
+      out.lines.push(l);
+    }
+    return out;
+  };
+  const way = (l) => (l.r && l.l ? 'both' : l.r ? 'L->R' : 'R->L');
+
+  // ---- power-on (РЭ §7.7) -------------------------------------------------
+  // "начальное позиционирование печатающей головки относительно её положения у
+  // датчика левой границы": it finds the sensor and stands to the right of it.
+  const boot = print('', { seconds: 0 });
+  // The РЭ says the head ends up "правее датчика левой границы"; step 0 is where
+  // it stops, and how far that is from the sensor's own edge is the sensor's
+  // width, which nothing here measures. Everything after is relative to it.
+  eq('power-on leaves the carriage at the left reference', boot.x0, 0);
+  eq('...having turned there and back twice', boot.bootTurns, 4);
+  eq('...and lights КР, and no fault lamp', boot.lamps, ['КР+']);
+  eq('...touching nothing this ВИ53 and ВН59 do not do', boot.unsupported, 0);
+
+  // ---- the printer's own report (РЭ рис. 11.1) ----------------------------
+  // The switches reach the page, so the two runs must differ, and only in the
+  // lines that carry a switch whose value changed. S5 at $0E is the factory's
+  // (РЭ табл. 7.4); $0F turns DB0 on, which is "интерфейс - стык С2".
+  const rep = print('', { key: 'ТЕСТ', seconds: 30 });
+  const rep2 = print('', { key: 'ТЕСТ', seconds: 30, s5: 0x0f });
+  eq('ТЕСТ at power-on prints a report of some length', rep.strikes.length > 4000, true);
+  eq('...of fifteen rows', rep.lines.length, 15);
+  eq('...as text, which §4.3 prints in both directions',
+     [rep.lines.some((l) => l.r && !l.l), rep.lines.some((l) => l.l && !l.r)], [true, true]);
+  eq('...each row of it laid down in two passes, being quality print',
+     rep.lines.every((l) => l.passes === 2), true);
+  eq('...the same report every time', print('', { key: 'ТЕСТ', seconds: 30 }).strikes.length, rep.strikes.length);
+  const differing = rep.lines.filter((l, i) => !rep2.lines[i] ||
+    l.n !== rep2.lines[i].n || l.hi !== rep2.lines[i].hi).length;
+  eq('...and exactly one row of it changes when S5 bit 0 does', differing, 1);
+
+  // ---- pitch (РЭ табл. 7.5) ----------------------------------------------
+  // The dot clock is fixed and the pitch is the carriage's speed, so a pitch is
+  // a whole number of steps: 2,54 mm is 12 of them at 1/120", 2,117 mm is 10.
+  // A glyph's own width would come into the span, so the pitch is what one
+  // character and forty-one of them differ by, over the forty cells between.
+  const last = (t, s6) => print('\x1bU\x01' + t + '\r\n', { s6: s6, seconds: 5 }).lines[0].hi;
+  const pitch = (s6) => Math.round((last('H'.repeat(41), s6) - last('H', s6)) / 40 * 10) / 10;
+  const mm = (p) => Math.round(p * 25.4 / 120 * 100) / 100;
+  eq('S6 off: 12 carriage steps a character', pitch(0x3e), 12);
+  eq('...which at 1/120 inch a step is the 2,54 mm of табл. 7.5', mm(pitch(0x3e)), 2.54);
+  eq('S6 DB1 on: 10 steps, табл. 7.5\'s 2,117 mm', [pitch(0x3c), mm(pitch(0x3c))], [10, 2.12]);
+  eq('S6 DB2 off: 7 steps, the narrow font', pitch(0x3a), 7);
+
+  // ---- line feed (РЭ §7.9.38) ---------------------------------------------
+  // "расстояние между строками n x 0,353 mm", which is n/72" against a paper
+  // step of 1/240": n feeds 10n/3 steps.
+  const feed = (n) => {
+    const r = print('\x1bA' + String.fromCharCode(n) + 'X\r\nY\r\n', { seconds: 4 });
+    return r.lines.length > 1 ? r.lines[1].y - r.lines[0].y : -1;
+  };
+  eq('АР2 A 6 feeds 6/72 inch', feed(6), 20);
+  eq('АР2 A 12 feeds 12/72 inch', feed(12), 40);
+  eq('АР2 A 24 feeds 24/72 inch', feed(24), 80);
+  eq('and a bare line is 4,23 mm, which is 12/72 too',
+     print('X\r\nY\r\n', { seconds: 4 }).lines[1].y, 40);
+
+  // ---- which way each pass goes (РЭ §4.3, §7.9.31) ------------------------
+  // "Печать осуществляется в двух направлениях для символьной информации и в
+  // одном направлении - для графической информации."
+  const three = (t) => print(t, { seconds: 8 }).lines.slice(0, 3).map(way);
+  const gfx = '\x1bK\x40\x00' + '\x55\xaa'.repeat(32);
+  eq('text goes both ways, turn and turn about', three('WWWW\r\nWWWW\r\nWWWW\r\n'),
+     ['L->R', 'R->L', 'L->R']);
+  eq('graphics goes one way only', three(gfx + '\r\n' + gfx + '\r\n' + gfx + '\r\n'),
+     ['L->R', 'L->R', 'L->R']);
+  eq('АР2 U 1 asks text to do the same', three('\x1bU\x01WWWW\r\nWWWW\r\nWWWW\r\n'),
+     ['L->R', 'L->R', 'L->R']);
+  eq('АР2 U 0 gives it back', three('\x1bU\x01WWWW\r\n\x1bU\x00WWWW\r\nWWWW\r\n'),
+     ['L->R', 'R->L', 'L->R']);
+
+  // ---- quality print (РЭ §4.9) -------------------------------------------
+  // "Формат точечной матрицы ... для повышенного качества - 18х23 точек", and
+  // that font is the third ROM's.
+  const seen = { lo: 0, hi: 0 };
+  const watch = (p) => {
+    const rd = p.read.bind(p);
+    p.read = (a) => { if (a >= 0x4000 && a < 0x6000) seen.hi++;
+                      else if (a >= 0x3000 && a < 0x3c00 && p.cpu.pc < 0x3000) seen.lo++;
+                      return rd(a); };
+  };
+  const q = print('\x1bx\x01HHHH\r\n', { seconds: 5, watch: watch });
+  eq('АР2 x 1 takes its glyphs from D29 and not the 9x11 font',
+     [seen.hi > 0, seen.lo], [true, 0]);
+
+  console.log(pass + ' passed, ' + (sm6337Failed ? 'some failed' : '0 failed'));
+  process.exit(sm6337Failed ? 1 : 0);
+}
+
 // Slow — about a minute.
 if (cmd === 'printer') {
   H.loadRoms(ctx).then(printerCmd).catch(die);

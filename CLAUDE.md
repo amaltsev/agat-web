@@ -7,6 +7,7 @@ A browser emulator for the Soviet **Agat-7 / Agat-9** micros. Drop an `.aim`,
 - [HARDWARE.md](HARDWARE.md) — the machine as emulated, and where each detail came from
 - [DESIGN.md](DESIGN.md) — the JavaScript: module map, bus, video, audio, tools
 - [AGC.md](AGC.md) — the `.agc` container format, field by field
+- [SM6337.md](SM6337.md) — the printer as emulated, and where each detail came from
 
 ## Hard constraints
 
@@ -51,6 +52,8 @@ node tools/check.js pwa        # the manifest, its icons, the offline shell
 node tools/check.js dosnew     # a disk formatted here, given to a real DOS; slow
 node tools/check.js printer    # the factory's print test, and what reached the cable; slow
 node tools/cputest.js          # Klaus Dormann; slow, run on CPU changes
+node tools/cputest8080.js      # the 8080's four; minutes, run on cpu8080.js changes
+node tools/check.js sm6337     # the СМ6337 printer against its manuals
 ```
 
 `node tools/dos.js ls <image>` is the quick check that a disk change did not
