@@ -26,6 +26,7 @@ const MODULES = [
   'src/video.js',
   'src/font.js',
   'src/mouse.js',
+  'src/printer.js',
   'src/keyboard.js',
   'src/keyview.js',
   'src/info.js',

@@ -350,6 +350,128 @@ function eq(what, got, want) {
   eq('mm8031 port B reads back its latch', p.read(1), 0x87);
 }
 
+// --- the printer card -------------------------------------------------------
+// Фг3.089.174: three registers, a 2K ROM behind two flip-flops, and a cable.
+// `check.js printer` is the factory's test of the whole; these are the parts.
+{
+  const rom = new Uint8Array(0x800);
+  for (let i = 0; i < rom.length; i++) rom[i] = (i >> 3) & 0xff;
+  rom[0x700] = 0x18;
+  const card = new A.Printer({ rom: rom });
+
+  // The window: $C0n3 and a read of the $Cn00 page, in either order, and
+  // nothing less.
+  eq('the window is closed at power-on', card.readExp(0xc800), -1);
+  card.write(3, 0x89, 0);
+  eq('...and after $C0n3 alone', card.readExp(0xc800), -1);
+  eq('the $Cn00 page is the ROM\'s last', card.readReg(0xc300), 0x18);
+  eq('both open it, on the whole ROM', [card.readExp(0xc800), card.readExp(0xc808)],
+     [0, 1]);
+  // $CFxx lets go, a store as well as a read, and the byte is still answered
+  // on the way out.
+  eq('$CFFF is answered', card.readExp(0xcfff), rom[0x7ff]);
+  eq('...and closes the window', card.readExp(0xc808), -1);
+  card.readReg(0xc340);
+  eq('a page read alone opens it again', card.readExp(0xc808), 1);
+  card.writeExp(0xcf00);
+  eq('a store to $CFxx closes it too', card.readExp(0xc808), -1);
+  card.readReg(0xc340);
+  card.reset(0);
+  eq('RESET closes it', card.readExp(0xc808), -1);
+  card.readReg(0xc340);
+  eq('...by the other flip-flop: the page does not bring it back', card.readExp(0xc808), -1);
+  card.write(3, 0, 0);
+  eq('...and $C0n3 does', card.readExp(0xc808), 1);
+
+  const bare = new A.Printer({});
+  bare.write(3, 0x89, 0);
+  eq('a card with no ROM has an empty page and no window',
+     [bare.readReg(0xc300), bare.readExp(0xc800)], [0xff, -1]);
+
+  // The registers: two write-only latches that float when read, and the pins.
+  eq('the latches float', [card.read(0, 0), card.read(1, 0), card.read(3, 0)],
+     [0xff, 0xff, 0xff]);
+
+  // The status pins of the capture cable. BUSY is up while the strobe is held
+  // low — which is where RESET leaves it — and for `busy` cycles after a byte.
+  const slow = new A.Printer({ rom: rom, jumpers: 0x04, busy: 100 });
+  eq('BUSY with the strobe low, over the jumpers', slow.read(2, 0), 0x84);
+  slow.write(1, 0xc3, 10);
+  eq('ready once the strobe is up', slow.read(2, 11), 0x04);
+  slow.write(0, 0x41, 20);
+  slow.write(1, 0x4b, 30);
+  slow.write(1, 0xc3, 40);
+  eq('BUSY after a byte', [slow.read(2, 129), slow.read(2, 130)], [0x84, 0x04]);
+  const upside = new A.Printer({ jumpers: 0x44 });
+  upside.write(1, 0xc3, 0);
+  eq('jumper bit 6 turns BUSY over', upside.read(2, 1), 0xc4);
+  const off = new A.Printer({ ready: false });
+  off.write(1, 0xc3, 0);
+  eq('a printer that is off is BUSY and nothing else', off.read(2, 1e9), 0x84);
+
+  // The capture: line changes stamped with the cycles between them.
+  slow.write(1, 0xc3, 50);              // moves no line
+  const cap = slow.capture();
+  eq('a capture is what moved, and when',
+     cap.events, [[10, 'c', 0xc3], [10, 'd', 0x41], [10, 'c', 0x4b], [10, 'c', 0xc3]]);
+  eq('...under a header that says what the cable was',
+     [cap.version, cap.card, cap.jumpers, cap.busy, cap.ready, cap.latches, cap.hz],
+     [1, 'printer', 0x04, 100, true, [0, 0], A.CPU_HZ]);
+  eq('the bytes are taken on the strobe falling', Array.from(A.Printer.bytes(cap)), [0x41]);
+
+  // INIT held is a printer in reset, and RESET drops the strobe and INIT
+  // together: neither is a byte.
+  const c = new A.Printer.Capture({});
+  c.control(0xc3, 0); c.data(0x55, 1);
+  c.control(0x87, 2); c.control(0xc3, 3);         // the ROM's INIT pulse
+  c.reset(4); c.reset(5);
+  c.control(0x87, 6); c.control(0xc3, 7);
+  eq('INIT and RESET send nothing', Array.from(A.Printer.bytes(c.capture())), []);
+  eq('a second RESET moves no line', c.capture().events.filter((e) => e[1] === 'r').length, 1);
+
+  // A capture begun in the middle of a session starts from where the latches
+  // stood, or its first byte would be an edge from nowhere.
+  c.clear();
+  c.data(0x42, 100); c.control(0x4b, 110); c.control(0xc3, 120);
+  eq('a cleared capture starts from the latches as they stood',
+     [c.capture().latches, c.capture().events[0], Array.from(A.Printer.bytes(c.capture()))],
+     [[0x55, 0xc3], [0, 'd', 0x42], [0x42]]);
+
+  const inv = { jumpers: 0x14, latches: [0, 0xc3], events: [[0, 'd', 0xbe], [1, 'c', 0x61]] };
+  eq('complemented data is put back', Array.from(A.Printer.bytes(inv)), [0x41]);
+  inv.ready = false;
+  eq('a printer that is off was given nothing', Array.from(A.Printer.bytes(inv)), []);
+
+  // State: the flip-flops, the latches and the cable's clock — not the capture.
+  card.readReg(0xc300);
+  card.write(0, 0x5a, 0);
+  card.write(1, 0xc3, 0);
+  const copy = new A.Printer({ rom: rom });
+  copy.loadState(JSON.parse(JSON.stringify(card.saveState())));
+  eq('a saved card comes back as it was',
+     [copy.romMode, copy.data, copy.control, copy.readExp(0xc808), copy.read(2, 0)],
+     [3, 0x5a, 0xc3, 1, 0x04]);
+  eq('...with a new capture, from those latches',
+     [copy.capture().events, copy.capture().latches], [[], [0x5a, 0xc3]]);
+
+  // The bus: every card hears $C800-$CFFF, the lowest open window answers, and
+  // a machine with none reads 0 there.
+  const m = new A.Machine({ model: 9 });
+  eq('$C800 with no card reads 0', m.read(0xc800), 0);
+  const lo = m.addCard(3, new A.Printer({ rom: rom }));
+  const hi = m.addCard(4, new A.Printer({ rom: rom.map((v) => v ^ 0xff) }));
+  eq('...and with two closed windows', m.read(0xc808), 0);
+  m.write(0xc0c3, 0); m.read(0xc400);
+  eq('slot 4\'s window', m.read(0xc808), 0xfe);
+  m.write(0xc0b3, 0); m.read(0xc300);
+  eq('slot 3 over it', m.read(0xc808), 0x01);
+  m.write(0xcfff, 0);
+  eq('$CFFF reaches both', [lo.romMode, hi.romMode, m.read(0xc808)], [1, 1, 0]);
+  eq('resolveSlots keeps what is on the cable',
+     A.Machine.resolveSlots(9, { 3: { card: 'printer', jumpers: 0x24, busy: 50, ready: false } })[3],
+     { card: 'printer', jumpers: 0x24, busy: 50, ready: false });
+}
+
 // --- pointer capture --------------------------------------------------------
 // attachMouse against a stub DOM. Not a unit test of a pure function, but the
 // alternative is a claim about the browser that nothing checks — and the bits a

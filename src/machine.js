@@ -243,6 +243,10 @@
       else if (was && out[n].card === was.card && was.drives) {
         out[n].drives = was.drives;
       }
+      // What is on the end of a printer card's cable; see printer.js.
+      if (o.jumpers !== undefined) out[n].jumpers = o.jumpers;
+      if (o.busy !== undefined) out[n].busy = o.busy;
+      if (o.ready !== undefined) out[n].ready = o.ready;
     }
     return out;
   };
@@ -408,6 +412,18 @@
         case 'mouse-mm8031':
           if (AGAT.MouseMM8031) card = new AGAT.MouseMM8031(mouseRom(roms));
           break;
+        // The same card again, whole: all 2K of the ROM the mice show a page
+        // of, and a recorder on the end of the cable. `jumpers`, `busy` and
+        // `ready` are what that recorder answers on the status pins — see
+        // printer.js.
+        case 'printer':
+          if (AGAT.Printer) {
+            card = new AGAT.Printer({
+              rom: roms.mouse, model: this.model,
+              jumpers: spec.jumpers, busy: spec.busy, ready: spec.ready,
+            });
+          }
+          break;
         default: break;
       }
       if (card) this.addCard(Number(n), card);
@@ -516,7 +532,7 @@
     this.kbdLatch = 0;
     for (var s = 0; s < this.cards.length; s++) {
       var c = this.cards[s];
-      if (c && c.reset) c.reset();
+      if (c && c.reset) c.reset(this.cpu.cycles);
     }
     this.cpu.reset();
   };
@@ -559,6 +575,31 @@
   };
 
   // ---- bus ---------------------------------------------------------------
+
+  // $C800-$CFFF, the window the slots share for a ROM bigger than their page.
+  // It belongs to whichever card has switched its own in, and the bus has no
+  // say in which: every card sees every access, because the one thing they
+  // all decode is $CFxx, which tells each of them to let go. So each is asked,
+  // and the lowest slot with its window open is the one that is heard — two
+  // open at once is a bus fight on the real machine and a program's mistake.
+  // With none open the window reads 0.
+  Machine.prototype.expRead = function (a) {
+    var v = -1, s, c, got;
+    for (s = 1; s < this.cards.length; s++) {
+      c = this.cards[s];
+      if (!c || !c.readExp) continue;
+      got = c.readExp(a);
+      if (v < 0) v = got;
+    }
+    return v < 0 ? 0 : v;
+  };
+
+  Machine.prototype.expWrite = function (a) {
+    for (var s = 1; s < this.cards.length; s++) {
+      var c = this.cards[s];
+      if (c && c.writeExp) c.writeExp(a);
+    }
+  };
 
   // CPU address -> physical RAM index. On the Agat-7 the map is the identity
   // and this is a no-op; on the Agat-9 each 8K window can point at any of the
@@ -604,7 +645,7 @@
       if (pc && pc.readReg) return pc.readReg(a);
       return this.slotRom[a - 0xc000];
     }
-    if (a < 0xd000) return 0;
+    if (a < 0xd000) return this.expRead(a);
     if (this.model === 7) {
       // The ЭмПЗУ card, when it has reads enabled, covers the monitor too.
       if (this.psrom && this.psrom.readsRam()) return this.psrom.read(a);
@@ -644,7 +685,7 @@
       if (wc && wc.writeReg) wc.writeReg(a);
       return;                                     // slot ROM is otherwise read-only
     }
-    if (a < 0xd000) return;
+    if (a < 0xd000) { this.expWrite(a); return; }
     if (this.model === 7) {
       if (this.psrom) this.psrom.write(a, v);     // no base RAM up here
       return;

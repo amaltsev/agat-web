@@ -133,10 +133,12 @@
 
   // ---- the two mice on the printer card -------------------------------------
   //
-  // Neither is a card of its own: the mouse plugs into the Agat-9 printer
-  // card's КР580ВВ55 (8255), which is why agat-emulator's mouse9.c is
-  // printer9.c with the cable swapped. The four registers are the 8255's, and
-  // both mice share them:
+  // Neither is a card of its own: the mouse plugs into the parallel connector
+  // of the printer card or of the ППИ card, which share their registers and
+  // their pinout — agat-emulator's mouse9.c is printer9.c with the cable
+  // swapped. The names below are the ППИ's КР580ВВ55 (8255); the printer card
+  // has two latches and a buffer at the same addresses (printer.js). Both mice
+  // share them:
   //
   //   $C0n0  port A, output — the ММ-8031's axis select
   //   $C0n1  port B, output — the mouse's own control lines
@@ -152,8 +154,9 @@
   //
   //   $Cn00  the card's ROM page — the last 256 bytes of roms/cm6337.rom, which
   //          begin $18 $90 — fitted, or an empty $FF page
-  //   $C0n1  port B before anything has written it. The 8255 comes up with all
-  //          three ports inputs, so this is the card's pins and not a latch
+  //   $C0n1  port B before anything has written it. A ППИ's 8255 comes up
+  //          with all three ports inputs, so this is the card's pins and not a
+  //          latch; on the printer card it is write-only and a read floats
   //
   // The two travel together — a card either carries the ROM and answers $FF
   // there or carries neither — because that is how the programs test it, and
@@ -167,8 +170,9 @@
   // choice be the machine's; see HARDWARE.md.
   //
   // Only the page, never the 2K: the driver proper lives in the card's
-  // $C800-$CFFF expansion window, which nothing here decodes. A program that
-  // calls the ROM rather than driving the ports itself will not work.
+  // $C800-$CFFF expansion window, which these fittings do not decode — the
+  // `printer` card does. A program that calls the ROM rather than driving the
+  // ports itself will not work with a mouse.
   function Parallel(name, rom) {
     this.isMouse = true;
     this.name = name;

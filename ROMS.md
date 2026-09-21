@@ -39,14 +39,18 @@ measurements rather than from either emulator's data package — see
 
 ### `mouse`: the printer card's ROM
 
-`cm6337.rom` is the ROM of the Agat-9 printer card, which is what both parallel
-mice plug into — agat-emulator loads it for `DEV_MOUSE_PAR` exactly as it does
-for the printer (`mouse9.c` is `printer9.c` with the cable swapped). Only its
-**last 256 bytes** are used here, which is the card's `$Cn00` page and where
-`mouse9.c` reads that page from too (`pcs->rom[(adr & 0xFF) | 0x700]`). The
-driver proper lives in the card's `$C800-$CFFF` expansion window, which nothing
-here decodes, so a program that calls the ROM rather than driving the ports
-itself will not work.
+`cm6337.rom` is the ROM of the Agat-9 printer card, Фг3.089.174, which is what
+both parallel mice plug into — agat-emulator loads it for `DEV_MOUSE_PAR`
+exactly as it does for the printer (`mouse9.c` is `printer9.c` with the cable
+swapped). It is byte for byte the EPROM dump agatcomp.ru offers beside the
+card's schematic (`Hardware/IO/io9/ROM_Printer9.rar`). The key is named for the
+mice because they were here first.
+
+The `printer` card uses all 2K: the last 256 bytes are its `$Cn00` page
+(`pcs->rom[(adr & 0xFF) | 0x700]` in both of agat-emulator's files) and the
+whole of it is the driver in the `$C800-$CFFF` window. The mouse fittings use
+**only that last page** and do not decode the window, so a program that calls
+the ROM rather than driving the ports itself will not work with a mouse.
 
 The page matters even unread: MouseGraf 4.4 identifies a parallel mouse by
 scanning slot ROM pages for the `$18 $90` this one starts with, and will not

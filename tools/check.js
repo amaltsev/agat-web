@@ -28,6 +28,9 @@
 //   node tools/check.js dosnew                   a disk formatted here, written
 //                                                to by the DOS on TESTKOM9_840
 //                                                and read back; slow
+//   node tools/check.js printer                  the printer card: the factory
+//                                                test's ТЕСТ 'ПЕЧАТЬ', and what
+//                                                it put on the cable; slow
 //   node tools/check.js urlkeys                  the page's address: a machine
 //                                                built from a fragment, and the
 //                                                fragment written back out
@@ -1960,6 +1963,188 @@ async function dosnewCmd() {
   eq('the file DOS wrote reads back here',
      [file ? file.typeLetter : '-', file ? file.sectors : 0, back.freeCount()],
      ['A', 2, 3314]);
+
+  console.log(pass + ' passed, ' + fail + ' failed');
+  if (fail) process.exit(1);
+}
+
+// The printer card, judged by the factory: examples/TESTKOM9_840.agc's
+// ТЕСТ 'ПЕЧАТЬ' finds the card by itself (the monitor's slot table at $4F4+n
+// says $4B for it), does PR#n, and prints a fixed text through the card's own
+// ROM — the two Latin cases, the two Russian ones, a line of digits. What comes
+// out of the cable is compared byte for byte.
+//
+// The ROM recodes Russian letters into whichever of four code tables the
+// cable's jumpers name, so there are four goldens, and they are the ROM's: it
+// is 6502 code that has never seen ours, run on a card that either lets it at
+// its $C800 window or does not. КОИ comes out as КОИ-8 and ГОСТ as the ГОСТ
+// 19768-74 main table, which is as much as can be said for them from outside.
+//
+// The test is driven through its menus once. After its verdict it ends at a
+// `]` with its variables standing, and GOTO 5020 is the same lines again under
+// other jumpers — which ends in ?NEXT БЕЗ FOR when the answer is typed, the
+// GOSUB that led there being gone, and harms nothing.
+//
+// Slow — about a minute.
+if (cmd === 'printer') {
+  H.loadRoms(ctx).then(printerCmd).catch(die);
+  return;
+}
+
+async function printerCmd(roms) {
+  const A = ctx.AGAT;
+  let pass = 0, fail = 0;
+  const eq = (what, got, want) => {
+    const g = JSON.stringify(got), w = JSON.stringify(want);
+    if (g === w) { pass++; return; }
+    fail++;
+    console.log('FAIL ' + what + '\n  got  ' + g + '\n  want ' + w);
+  };
+  const SLOT = 3;                       // free on a stock Agat-9, with a $Cn00 page
+  const hexOf = (b) => Buffer.from(b).toString('hex').replace(/(..)(?=.)/g, '$1 ');
+  const span = (from, to) => {
+    const out = [];
+    for (let v = from; v <= to; v++) out.push(v.toString(16).padStart(2, '0'));
+    return out.join(' ');
+  };
+  // CHR$($41-$5A) is the Agat's lower case and CHR$($C1-$DA) its upper; CR
+  // goes out as LF.
+  const HEAD = '0a ' + span(0x61, 0x7a) + ' 0a ' + span(0x41, 0x5a) + ' 0a ';
+  const TAIL = ' 0a 30 31 32 33 34 35 36 37 38 39 3a 3b 2c 2d 2e 2f 20 21 20 23 0a 0a';
+  // The two Russian lines, small then capital, in the order the test sends
+  // them: а б ц д е ф г х и й к л м н о п я р с т у ж в ь ы з ш э щ ч ъ.
+  const TABLES = {
+    0x00: ['КОИ', span(0xc1, 0xdf), span(0xe1, 0xff)],
+    0x04: ['ГОСТ',
+      'd0 d1 e6 d4 d5 e4 d3 e5 d8 d9 da db dc dd de df ef e0 e1 e2 e3 d6 d2 ec eb d7 e8 ed e9 e7 ea',
+      'b0 b1 c6 b4 b5 c4 b3 c5 b8 b9 ba bb bc bd be bf cf c0 c1 c2 c3 b6 b2 cc cb b7 c8 cd c9 c7 ca'],
+    0x20: ['CPA-80',
+      'a0 a1 b7 a4 a5 b5 a3 b6 a9 aa ab ac ad ae af b0 c0 b1 b2 b3 b4 a7 a2 bd bc a8 b9 be ba b8 bb',
+      '41 80 96 83 84 94 82 95 88 89 8a 8b 8c 8d 8e 8f 9f 90 91 92 93 86 81 9c 9b 87 98 9d 99 97 9a'],
+    0x24: ['FX-85',
+      'd1 d2 e8 d5 d6 e6 d4 e7 da db dc dd de df e0 e1 f1 e2 e3 e4 e5 d8 d3 ee ed d9 ea ef eb e9 ec',
+      'a1 a2 b8 a5 a6 b6 a4 b7 aa ab ac ad ae af b0 b1 c1 b2 b3 b4 b5 a8 a3 be bd a9 ba bf bb b9 bc'],
+  };
+  const golden = (j) => HEAD + TABLES[j][1] + ' 0a ' + TABLES[j][2] + TAIL;
+
+  const sniffed = await H.sniffFile(ctx, path.join(H.ROOT, 'examples/TESTKOM9_840.agc'));
+  const media = A.mount(sniffed);
+  media.locked = false;                 // the test keeps its error log on the disk
+  const slots = {};
+  slots[SLOT] = { card: 'printer' };
+  const m = H.makeMachine(ctx, roms, { model: 9, slots: slots });
+  const boot = H.insert(m, media, 0);
+  const card = m.cards[SLOT], cable = card.cable, cpu = m.cpu;
+  m.reset();
+  m.bootSlot(boot);
+
+  const run = (n) => { const e = cpu.cycles + n; while (cpu.cycles < e && !cpu.halted) cpu.step(); };
+  const screen = () => A.Video.dumpText(m);
+  const until = (what, pred, max) => {
+    const end = cpu.cycles + max;
+    while (cpu.cycles < end && !pred()) run(5e5);
+    if (pred()) return true;
+    fail++;
+    console.log('FAIL never got to: ' + what + '\n' + screen());
+    return false;
+  };
+  const type = (keys) => { for (const c of keys) { m.keyDown(H.keyCode(c)); run(3e6); } };
+  const sent = () => A.Printer.bytes(card.capture());
+  const printed = () => until('the end of the text', () => sent().length >= 141, 80e6) && run(3e6);
+
+  // ---- through the menus, as a person would -------------------------------
+  if (!until('the mode menu', () => /ДОП\. ОЗУ/.test(screen()), 80e6)) process.exit(1);
+  run(3e6);                             // the last row's mark goes on after its name
+  eq('the monitor\'s slot table names the card a printer', m.read(0x4f4 + SLOT), 0x4b);
+  eq('...and the test has found it', /ПРИНТЕР +_/.test(screen()), true);
+  type('^↓~_');                         // not ОБЩАЯ ПРОВЕРКА; ТЕСТЫ; go
+  if (!until('the work disk prompt', () => /РАБОЧИЙ ДИСК/.test(screen()), 60e6)) process.exit(1);
+  type('_');
+  if (!until('the test menu', () => /НУЖНЫЕ ТЕСТЫ/.test(screen()), 80e6)) process.exit(1);
+  type('↓↓~_');                         // ТЕСТ 'ПЕЧАТЬ'; go
+  if (!until('the printer prompt', () => /ВКЛЮЧИТЕ ПРИНТЕР/.test(screen()), 60e6)) process.exit(1);
+  eq('nothing is sent before the test is told the printer is on', sent().length, 0);
+  type('~');
+  printed();
+  eq('ТЕСТ \'ПЕЧАТЬ\' under ГОСТ jumpers', hexOf(sent()), golden(0x04));
+  const ctl = new Set(card.capture().events.filter((e) => e[1] === 'c').map((e) => e[2] & 0xf0));
+  eq('the control lines the ROM used: INIT, then strobes',
+     [...ctl].map((v) => v.toString(16)).sort(), ['60', '80', 'c0']);
+  type('D');
+  until('the verdict', () => /БЕЗ ЗАМЕЧАНИЙ/.test(screen()), 40e6);
+
+  // ---- the same lines again, on other cables ------------------------------
+  const again = (setup) => {
+    run(5e6);
+    cable.jumpers = 0x04; cable.busy = 0; cable.ready = true;
+    setup();
+    cable.clear();
+    type('GOTO5020~');
+  };
+  for (const j of [0x00, 0x20, 0x24]) {
+    again(() => { cable.jumpers = j; });
+    printed();
+    eq('the same text under ' + TABLES[j][0] + ' jumpers', hexOf(sent()), golden(j));
+    type('D');
+  }
+
+  // Jumper bit 4: the bytes go down the cable complemented, and the capture
+  // read back as a printer with inverting inputs would see them is the text.
+  again(() => { cable.jumpers = 0x14; });
+  printed();
+  eq('complemented data reads back as the same text', hexOf(sent()), golden(0x04));
+  const raw = card.capture().events.filter((e) => e[1] === 'd').map((e) => e[2]);
+  eq('...and was complemented on the wire', [raw[0], raw[1]], [0xf5, 0x9e]);
+  type('D');
+
+  // Jumper bit 3: the ROM holds the strobe until BUSY has risen. A cable that
+  // never raised it would hang the machine here rather than fail a comparison.
+  again(() => { cable.jumpers = 0x0c; });
+  printed();
+  eq('the full handshake sends the same text', hexOf(sent()), golden(0x04));
+  type('D');
+
+  // Jumper bit 6: a printer whose BUSY is the other way up.
+  again(() => { cable.jumpers = 0x44; });
+  printed();
+  eq('inverted BUSY sends the same text', hexOf(sent()), golden(0x04));
+  type('D');
+
+  // A printer that is slow. The text is the same and no byte is sent into
+  // BUSY: the gaps between strobes are at least as long as it stays up.
+  const BUSY = 20000;
+  again(() => { cable.busy = BUSY; });
+  printed();
+  eq('a slow printer is sent the same text', hexOf(sent()), golden(0x04));
+  {
+    const cap = card.capture();
+    let at = 0, was = cap.latches[1], last = -1, gap = Infinity;
+    for (const e of cap.events) {
+      at += e[0];
+      if (e[1] !== 'c') continue;
+      if ((was & 0x80) && !(e[2] & 0x80) && (e[2] & 0x40)) {
+        if (last >= 0) gap = Math.min(gap, at - last);
+        last = at;
+      }
+      was = e[2];
+    }
+    eq('...and waited for it every time', gap >= BUSY, true);
+  }
+  type('D');
+
+  // A printer that is off. The ROM waits, clicks the speaker each time its
+  // patience runs out, and looks at the keyboard; a key makes it give up with
+  // INIT ($90).
+  again(() => { cable.ready = false; });
+  const clicks = m.speakerEdges.length;
+  run(20e6);
+  eq('a printer that is off is sent nothing', sent().length, 0);
+  eq('...while the ROM clicks at the operator', m.speakerEdges.length > clicks, true);
+  const writes = () => card.capture().events.filter((e) => e[1] === 'c').map((e) => e[2]);
+  eq('...holding the lines at $C0', writes().indexOf(0xc0) >= 0 && writes().indexOf(0x90) < 0, true);
+  type('X');
+  run(5e6);
+  eq('a key abandons the wait with INIT', writes().indexOf(0x90) >= 0, true);
 
   console.log(pass + ' passed, ' + fail + ' failed');
   if (fail) process.exit(1);

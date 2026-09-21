@@ -585,6 +585,131 @@ normal` reaches `$27 $2C $2F $3B` (`' , / ;`), which `РУС` cannot.
 
 ---
 
+## The printer card
+
+Фг3.089.174, the «контроллер принтера» — a Centronics port by the factory's own
+description (ТО §2), standard on the Agat-9 and used by Agat-7 software too.
+`src/printer.js`; agat-emulator's `printer/printer9.c`. No profile fits it and
+neither the gear popup nor an `.agc` names it: `{ card: 'printer' }` in a slot
+map is how a tool gets one.
+
+It is three registers and a ROM, and **there is no 8255 on it**: a К555ИР27
+latch, a К555ТМ8, a К555АП5 buffer (agatcomp.ru `Hardware/IO/io9.shtml`, the
+schematic redrawn; Фг3.089.174 ТО §4.2-4.4 agrees).
+
+| | |
+|---|---|
+| `$C0n0` | write — the data byte, connector row A |
+| `$C0n1` | write — control, **D4-D7 only**, each out direct and inverted on row B |
+| `$C0n2` | read — status, row C, through pull-ups |
+| `$C0n3` | write, any byte — enables the ROM window |
+
+The three write-only addresses float when read, `$FF`.
+
+The Agat-7's **ППИ card** (Фг3.089.106, `io7.shtml`) is the one with the
+КР580ВВ55, at the same four addresses, with ports A, B and C on the same three
+connector rows — and the `$89` the printer card's ROM stores to `$C0n3` is that
+chip's mode word for A out, B out, C in. One driver and one cable serve both.
+The ППИ also carries a КР580ВВ51 at `$C0n8/9` and normally no ROM. It is not
+emulated as a card; the bare fitting the «Марсианка» can go on answers as one
+would.
+
+### The ROM, and `$C800`
+
+`cm6337.rom`, 2K. Its last page is the card's `$Cn00` page; all of it appears
+at `$C800-$CFFF` while two flip-flops are both set:
+
+| | set by | cleared by |
+|---|---|---|
+| bit 0 | a write to `$C0n3` | RESET |
+| bit 1 | a read of `$Cn00-$CnFF` | any access to `$CFxx` |
+
+The `$Cn00` stub finds its slot off the stack, stores to `$CFFF`, stores `$89`
+to `$C0n3` and jumps to `$C800`; the fetches of its own next instructions have
+set bit 1 again by then. `PR#n` points the output hook at it, and from then on
+every character the machine prints goes through the driver, which:
+
+- turns CR into LF, and treats Ctrl-W as "dump the graphics screen";
+- recodes Russian letters for the printer the cable says is there;
+- waits on BUSY with a timeout — a click on the speaker and a look at the
+  keyboard each time it runs out, and INIT (`$90`) if a key was down;
+- strobes the byte, and echoes the character to the screen.
+
+`$CFxx` is decoded from the address alone (D6.1), so the stub's *store* counts,
+and it reaches every card on the bus: `Machine.expRead` hands each access to all
+of them and the lowest slot with its window open answers. With none open the
+window reads 0. The ТО gives the window as `$C800-$CEFF`; `printer9.c` answers
+`$CFxx` from the ROM as well and so does this. The ТО's «Y = X + 7» for the
+register page is a slip for +8.
+
+The Agat-9's monitor keeps a table of what it found in each slot at `$4F4+n`,
+and this card is `$4B` there — which is how `TESTKOM9_840.agc` finds its printer.
+
+### The cable
+
+What the lines mean is the cable's business, not the card's, and `printer.js`
+keeps them apart: `data`, `control`, `status`, `reset` — agat-emulator's
+`PRINTER_CABLE`. RESET is on the list because the ТМ8's R input is the bus
+RESET: all four control lines drop, INIT among them, so **resetting the machine
+resets the printer**.
+
+The driver's use of control, which `printer_emu.c` reads the same way:
+
+| | |
+|---|---|
+| bit 7 | strobe, idle high; a byte is `$4B` then `$C3`, or `$6x` then `$Cx` |
+| bit 6 | INIT, low to reset: `$87`, a delay, `$C3` |
+| bits 0-1 | a parity count of the byte — dropped by the ТМ8, kept by a ППИ |
+
+Status bit 7 is BUSY. **The rest are jumpers in the cable**, read before every
+byte, by which one ROM serves four printers:
+
+| | |
+|---|---|
+| bit 6 | BUSY is inverted |
+| bits 5, 2 | the code table: 00 КОИ, 01 ГОСТ, 10 CPA-80, 11 FX-85 |
+| bit 4 | send every byte complemented |
+| bit 3 | full handshake: hold the strobe until BUSY has risen |
+| bit 1 | the printer is a D100 (`printer9.c`'s `PRINTER_D100`) |
+
+Bit 4 is pin C6. agatcomp's drawing labels C5 «инв Data»; the ROM tests bit 4
+(`$CA95`), `printer9.c`'s `DATA_INVERSE` is `$10`, and a capture made with `$14`
+on the pins arrives complemented.
+
+### The capture
+
+The only cable there is ends in a recorder. `card.capture()`:
+
+```json
+{ "version": 1, "card": "printer", "model": 9, "slot": 3, "hz": 1020484,
+  "jumpers": 4, "busy": 0, "ready": true, "latches": [0, 0],
+  "events": [[153057184, "c", 135], [331, "c", 195], [159, "d", 10], [81, "c", 97],
+             [18, "c", 193], [37794, "d", 97]] }
+```
+
+Events are `[dcycles, kind, value]`, the cycles since the one before, as in a
+[recording](AGC.md#recordings--sessions-played-back): `d` the data latch, `c` the
+control latch when a line changed (the whole byte written), `r` RESET. `s`, the
+status pins changing, belongs to a cable with a printer on it; this one's pins
+follow from the header. Status reads are not events. `latches` is the two
+latches as they stood before the first event.
+
+The header's three settings are what the recorder answers on the status pins,
+and are parameters, not a printer: `jumpers`, bits 0-6 (`$04` is what
+agat-emulator presents); `busy`, the cycles BUSY stays up after a byte; `ready:
+false`, a printer switched off. BUSY is also up while the strobe is held low.
+
+`AGAT.Printer.bytes(capture)` is the byte stream — agat-emulator's
+`spool001.bin`: the data latch at each strobe falling with INIT released,
+complemented back under jumper bit 4, and nothing at all for a printer that is
+off.
+
+`node tools/check.js printer` runs the factory's ТЕСТ 'ПЕЧАТЬ' against it: the
+text under all four code tables, complemented, with the full handshake, with
+BUSY inverted, into a slow printer, and into one that is off.
+
+---
+
 ## Mice
 
 A mouse was bought separately and nothing that came with the machine expects
@@ -634,16 +759,18 @@ time. Left inside, roughly a third of the movement goes missing.
 
 ### «Марсианка» and ММ-8031 (`mouse9.c`)
 
-Neither is a card of its own: the mouse hangs off the **Agat-9 printer card's
-КР580ВВ55 (8255)**, which is why agat-emulator's `mouse9.c` is `printer9.c` with
-the cable swapped.
+Neither is a card of its own: the mouse plugs into the **parallel connector of
+[the printer card](#the-printer-card)** or of the ППИ card, which share their
+registers and their pinout — agat-emulator's `mouse9.c` is `printer9.c` with the
+cable swapped. The port names are the ППИ's 8255's; on the printer card they are
+two latches and a buffer.
 
 | | |
 |---|---|
 | `$C0n0` | port A, output — the ММ-8031's axis select, and RES on bit 7 |
 | `$C0n1` | port B, output — the mouse's control lines |
 | `$C0n2` | port C, input — the reading |
-| `$C0n3` | control, written `$89`: A out, B out, C in |
+| `$C0n3` | written `$89`: the 8255's mode word, A out, B out, C in |
 
 Port C's top two bits are the buttons on both, **active low**: bit 7 button A,
 bit 6 button B. The rest is where they part company.
@@ -728,8 +855,11 @@ program reads both before it will look at the ports at all:
 
 - the card's **`$Cn00` ROM page** — `cm6337.rom`, bundled as `mouse`, of which
   only the last 256 bytes are used — fitted, or an empty `$FF` page;
-- **`$C0n1`**, port B before anything has written it. The 8255 comes up with all
-  three ports inputs, so what a program reads there is the card's pins.
+- **`$C0n1`**, port B before anything has written it. A ППИ's 8255 comes up
+  with all three ports inputs and a program reads the card's pins, `$00` — the
+  factory's own test looks for `0, 0, 0, $FF` at `$C0n0-3`
+  (`TESTCOM7_840.agc`, line 5020). On the printer card the address is a
+  write-only latch and a read floats, `$FF`.
 
 The two travel together, and the programs want opposite cards:
 
@@ -748,16 +878,17 @@ The two travel together, and the programs want opposite cards:
   count drops from 1029 to nought, measured.
 
 So there is no one card, and the emulator fits **three**: a «Марсианка» on a
-bare card (`mouse-mars`, `$FF` page and `$00` at port B — what 1.6 wants), the
+bare card, which is the ППИ (`mouse-mars`, `$FF` page and `$00` at port B — what 1.6 wants), the
 same mouse on a card with the ROM (`mouse-mars-rom` — what Klondike wants), and
 the ММ-8031, which is only ever on the second (`mouse-mm8031`). The ROM is on
 the card and not on the cable, so the choice is about the machine rather than
 about the mouse. Fitting the ROM under 1.6 measurably stops it dead: it rejects
 slot 6 at `$8026` and never reads the mouse.
 
-The driver proper is in the card's `$C800-$CFFF` expansion window, which nothing
-here decodes, so a program that calls the ROM instead of driving the ports will
-not work. Neither MouseGraf does, and neither does Klondike.
+The driver proper is in the card's `$C800-$CFFF` expansion window, which the
+mouse fittings do not decode — only `printer` does — so a program that calls the
+ROM instead of driving the ports will not work with a mouse. Neither MouseGraf
+does, and neither does Klondike.
 
 ### Which button
 
@@ -1036,6 +1167,6 @@ configuration.
 
 The Agat-7 ДопОЗУ extra-RAM card, the joystick,
 80-column/Videoterm/DHGR and Apple //e modes, cycle-accurate raster
-splits, printer, SCSI, tape and clock. The printer card is emulated only as far
-as the mice that hang off it need — its 8255 without a cable, and without the
-ROM that would let a program find it.
+splits, SCSI, tape and clock. No printer: [the printer card](#the-printer-card)
+records what it is sent. The ППИ card's serial half, and its 8255 beyond what a
+mouse reads.

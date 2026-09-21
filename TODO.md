@@ -40,4 +40,15 @@
   - A write *inside* a take, which is the same diff plus keeping a replay's
     writes out of the patches that get saved.
 * Printer support - a lot more details on https://gsqsoft.atlassian.net/browse/AGT-8
+  - The card and a capture of what it is sent are in (`src/printer.js`,
+    `check.js printer`), reachable from a tool's slot map only.
+  - The page: the card in the gear popup, the address and `src/agc.js`'s card
+    list; a capture that can be seen and saved, `AGAT.Printer.bytes` as the
+    `.bin`; whether an Agat-9 comes with the card, which agat-emulator's does,
+    in slot 4 — where a mouse goes here.
+  - The mice as cables on `AGAT.Printer` rather than cards of their own; a
+    saved state's mouse entry carries `portA`/`portB` and would need moving.
+  - The ППИ card, Фг3.089.106: an 8255 in mode 0 with the loopback jumper
+    Фг4.846.625 as a cable, against `TESTCOM7_840.agc`'s ТЕСТ 'ИНТЕРФЕЙС'
+    (line 5110 skips modes 1 and 2). Its serial half wants an 8251.
 * In "Load" saves overview, wall clock is not enough - should be a date.

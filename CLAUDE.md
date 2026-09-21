@@ -49,6 +49,7 @@ node tools/check.js recui      # the Replay panel, over a stub document
 node tools/check.js record     # a recorded session, played back into a fresh machine
 node tools/check.js pwa        # the manifest, its icons, the offline shell
 node tools/check.js dosnew     # a disk formatted here, given to a real DOS; slow
+node tools/check.js printer    # the factory's print test, and what reached the cable; slow
 node tools/cputest.js          # Klaus Dormann; slow, run on CPU changes
 ```
 
@@ -167,6 +168,15 @@ Settled, with evidence, and expensive to relearn:
   and a `T` file read the same on both machines; below `$80` the Agat-7 mirrors
   its high half and the Agat-9 does not. `src/chars.js` is that set, and it is
   the only copy of it — `video.js` and `keyboard.js` read it from there.
+- The printer card, Фг3.089.174, has **no 8255**: two latches, a status buffer
+  and a 2K ROM behind `$C800` (agatcomp.ru `io9.shtml`, the ТО §4.2-4.4,
+  agat-emulator `printer9.c`). The 8255 is the Agat-7 ППИ card's, at the same
+  four addresses on the same connector rows, which is why one ROM and one cable
+  serve both. What the status pins mean is **the cable's jumpers**, not the
+  card: code table, complemented data, BUSY polarity, handshake. Status bit 4 —
+  pin C6, not the C5 agatcomp's drawing labels — complements the data, measured.
+  `examples/TESTKOM9_840.agc`'s ТЕСТ 'ПЕЧАТЬ' finds the card by itself and is
+  the oracle; `check.js printer` runs it.
 
 **Not settled:** whether more of the Agat-9's interrupt PROM should be modeled.
 D63's address carries three mode bits above the line number, so the pattern is

@@ -104,6 +104,7 @@ Load order matters only in that a module's dependencies must already be on
 | `video.js` | painters and `render()` |
 | `font.js` | glyph blitting; keeps `{font, m0}` together |
 | `mouse.js` | the three mice on their four fittings, and the pointer and touch input that feeds them |
+| `printer.js` | the printer card Фг3.089.174 — two latches, a status buffer, the 2K ROM behind `$C800` — the cable on the end of it, and the capture that is the only cable there is |
 | `keyboard.js` | browser `code` → scancode → Agat keymap, and the same table read backwards |
 | `keyview.js` | the on-screen keyboard: three boards over that one table, and the container's controls as a card |
 | `info.js` | the card under the controls: what the container says it is |
@@ -133,11 +134,17 @@ Cards are registered by slot and may expose:
 - `rom` — 256 bytes mapped at `$Cn00`
 - `read(reg, now)` / `write(reg, v, now)` — the `$C08n` register file
 - `readReg(a)` / `writeReg(a)` — for a card whose control *is* its `$Cn00` page,
-  which on the Agat is common: the value rides in the address
+  which on the Agat is common: the value rides in the address. Also for a page
+  that is ROM but does something when read, as the printer card's is
+- `readExp(a)` / `writeExp(a)` — `$C800-$CFFF`, the window the slots share for
+  a ROM bigger than a page. `readExp` answers `-1` while the card's window is
+  closed. Every card that has these hears every access, because `$CFxx` is how
+  each is told to let go; the lowest slot with a byte to give is the one read,
+  and with none the window reads 0
 - `ioRegs = false` — this card does not decode `$C08n` at all, so that page
   stays open bus. Both memory cards say so; the drives do not.
 - `insert(media)` / `media` — anything that takes a disk
-- `reset()` — the bus reset line, if the card latches anything
+- `reset(now)` — the bus reset line, if the card latches anything
 - `lamp(now)` — `0` dark, `1` spinning, `2` transferring, for the drive lamps
 - `saveState()` / `loadState(s)` — the card's own registers, for a snapshot. A
   `Uint8Array` in what `saveState` returns is packed by `state.js`, so a card
@@ -1339,6 +1346,8 @@ node tools/check.js kbdmenu         # the page's keyboard menu, load order and a
 node tools/check.js urlkeys         # the page's address, around the whole loop
 node tools/check.js dosui           # the file manager, over a stub document
 node tools/check.js dosnew          # a disk formatted here, given to a real DOS
+node tools/check.js printer         # the factory's ТЕСТ 'ПЕЧАТЬ' through the
+                                    # printer card, and what reached the cable
 node tools/painters.js              # each video mode from a synthetic pattern
 
 node tools/check.js boot   <image>  # boot and report where it got to
