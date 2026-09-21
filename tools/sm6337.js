@@ -148,6 +148,7 @@ const chunk = (type, data) => {
 };
 const ihdr = Buffer.alloc(13);
 ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(Hh, 4); ihdr[8] = 8; ihdr[9] = 0;
+fs.mkdirSync(path.dirname(path.resolve(opt.out)), { recursive: true });
 fs.writeFileSync(opt.out, Buffer.concat([
   Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
   chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
