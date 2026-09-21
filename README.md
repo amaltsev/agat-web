@@ -565,6 +565,12 @@ It would not exist without any of the following.
 - **Klaus Dormann's 6502 functional test** —
   <https://github.com/Klaus2m5/6502_65C02_functional_tests>. `tools/` bundles a
   built `6502_functional_test.bin`; the source project is published under GPLv3.
+- **The 8080 exerciser** — Frank Cringle's instruction exerciser, adapted to the
+  8080 by Ian Bartholomew, with the preliminary test that goes with it. `tools/`
+  bundles `8080EXM.COM` and `8080PRE.COM` as distributed with
+  <https://github.com/superzazu/8080>; the exerciser descends from Cringle's
+  GPL'd Z80 original. It checksums every instruction against a real chip's
+  results, which is the whole of what `src/cpu8080.js` is checked against.
 - **The 6502 opcode matrix at** <https://www.oxyron.de/html/opcodes02.html> — the
   undocumented opcodes and their addressing modes, by way of agat-emulator's
   transcription of it.
@@ -583,9 +589,12 @@ disagreement is a lookup rather than an argument.
 MIT for the emulator, see [LICENSE](LICENSE). Three sets of bundled files are
 not ours and are not MIT: the ROMs and character generators in
 `roms/roms.js` — see [ROMS.md](ROMS.md) — the example programs in `examples/`,
-and `tools/6502_functional_test.bin`, which is built from Klaus Dormann's
-GPLv3 test sources. None of the three is part of the emulator itself; the test
-binary is read by `tools/cputest.js` and never ships to the browser.
+and the CPU test programs in `tools/`. Those last are
+`6502_functional_test.bin`, built from Klaus Dormann's GPLv3 sources, and
+`8080EXM.COM` with `8080PRE.COM`, which descend from Frank Cringle's GPL'd
+exerciser. None of the three sets is part of the emulator itself; the test
+programs are read by `tools/cputest.js` and `tools/cputest8080.js` and never
+ship to the browser.
 
 `examples/TESTOZU7_140.agc`, `examples/TESTCOM7_840.agc` and
 `examples/TESTKOM9_840.agc` are Soviet factory diagnostics of the 1980s, and `examples/Klondike.agc` and the two

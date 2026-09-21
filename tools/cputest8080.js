@@ -1,11 +1,27 @@
-// Runs the four classic 8080 test programs against src/cpu8080.js.
+// Runs the classic 8080 test programs against src/cpu8080.js.
 //
 //   node tools/cputest8080.js [dir]     default tmp/cpu8080-tests
 //
-// TST8080 and 8080PRE are a second each, CPUTEST half a minute, and 8080EXM —
-// the exerciser, which checksums every flag of every instruction against a real
-// chip's — several minutes. They are CP/M programs: loaded at $0100, with BDOS
-// calls 2 and 9 at $0005 answered here and a jump to $0000 taken as the end.
+// Two of them are here in tools/, the way tools/6502_functional_test.bin is:
+//
+//   8080PRE.COM  the preliminary test, a second
+//   8080EXM.COM  the exerciser, and the one that matters — it CRCs the result
+//                of every instruction over many operand and flag combinations
+//                against checksums taken from a real chip, which is what makes
+//                "the CPU is right" a measurement. Several minutes.
+//
+// Two more can be dropped into `dir` and will then be run as well. They are not
+// carried here because each carries a commercial copyright notice — Microcosm
+// Associates 1980 and Supersoft Associates 1981 — and neither covers anything
+// the exerciser does not:
+//
+//   for f in TST8080.COM CPUTEST.COM; do
+//     curl -sLO --output-dir tmp/cpu8080-tests \
+//       https://github.com/superzazu/8080/raw/master/cpu_tests/$f
+//   done
+//
+// All of them are CP/M programs: loaded at $0100, with BDOS calls 2 and 9 at
+// $0005 answered here and a jump to $0000 taken as the end.
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -25,8 +41,12 @@ const TESTS = [
 
 let failed = 0;
 for (const [name, good, bad] of TESTS) {
-  const p = path.join(dir, name);
-  if (!fs.existsSync(p)) { console.log('SKIP  %s (not in %s)', name, dir); continue; }
+  // bundled in tools/, or dropped into `dir` by whoever wanted it
+  const p = [path.join(ROOT, 'tools', name), path.join(dir, name)].find(fs.existsSync);
+  if (!p) {
+    console.log('SKIP  %s - not in %s; see the note at the top of this file', name, dir);
+    continue;
+  }
   const mem = new Uint8Array(65536);
   mem.set(fs.readFileSync(p), 0x100);
   mem[5] = 0xc9;                       // BDOS: RET, the call is caught below
