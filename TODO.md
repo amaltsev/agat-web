@@ -50,6 +50,13 @@
   - The capture as a tap on the cable rather than the cable, when there is a
     second cable to tap.
   - The ROM's Ctrl-W graphics dump (`$C864`), not yet exercised.
+  - Why the Agat-7's DOS answers `PR#n` with «НЕТ УСТРОЙСТВА» for the card, and
+    whether agat-emulator's does.
+* Slots in the gear popup: which card is in which slot, seen and changed. The
+  menus say what is fitted and the model says where, which has stopped being
+  enough — a mouse and a printer both want the Agat-7's slot 6,
+  `examples/word-master.agc` needs the printer in 5 where the 840K controller
+  is, and today only the address (`printer=sm6337:5`) and a container can say so.
   - The mice as cables on `AGAT.Printer` rather than cards of their own; a
     saved state's mouse entry carries `portA`/`portB` and would need moving.
   - The ППИ card, Фг3.089.106: an 8255 in mode 0 with the loopback jumper

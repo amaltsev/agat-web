@@ -180,15 +180,17 @@ program that draws no cursor until it has been given a button looks exactly like
 a mouse that does not work. MouseGraf, for the record, starts on the right
 button and draws with the left.
 
-**Printer** fits the Agat-9's printer card with the cable of the printer named —
-the СМ6337, the one most machines came with — in slot 3, so `PR#3` prints. There
+**Printer** fits the printer card with the cable of the printer named — the
+СМ6337, the one most machines came with — in slot 3 of an Agat-9, where `PR#3`
+prints, and slot 6 of an Agat-7, or slot 1 if a mouse has 6. There
 is no printer on the end of it: what the machine sends is kept, a lamp beside
 the drives' counts the bytes, and its **⋯** is the paper — the text, read back
 through that printer's code table, with an instruction to the printer shown as
 `␛` and not obeyed. **Save .bin** is the bytes the printer was sent; **Save
 capture** is every change on the cable and the cycle it came on, which is what
-a printer can be run from; **Clear** starts again. The Agat-7 is not offered
-one: its DOS will not `PR#` to this card. See
+a printer can be run from; **Clear** starts again. An Agat-7 program drives the
+card itself and may look for it in one slot only, which is then for the address
+or the container to say: `examples/word-master.agc` has it in slot 5. See
 [HARDWARE.md](HARDWARE.md#the-printer-card).
 
 Every one of those settings rides in the address, so a machine that runs a
@@ -203,9 +205,9 @@ are written — the standard Agat-7 has an address with nothing in it at all.
 the Agat-9 is always 128K; `psrom` and `xram` size the two Agat-7 memory cards
 in KB and `xram9` the Agat-9's, with `0` for a slot left empty; `mouse` is
 `nippel`, `mars`, `mars-rom` or `mm8031`, and empty for no mouse; `printer` is
-`sm6337`, Agat-9 only. A card can be
-given a slot of its own — `mouse=nippel:3` — for a machine that had one
-somewhere other than the slot this page leaves free.
+`sm6337`. A card can be
+given a slot of its own — `mouse=nippel:3`, `printer=sm6337:5` — for a machine
+that had one somewhere other than the slot this page leaves free.
 
 `agc=` names a container, which carries the file itself:
 

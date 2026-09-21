@@ -208,10 +208,13 @@
   // slot from 2 up and MouseGraf 4.4 the first from 7 down — so a machine with
   // both has one program or the other polling the printer for its mouse.
   //
-  // Slot 3 is the Agat-9's other free one. The Agat-7 gets none: its DOS
-  // answers PR#n with НЕТ УСТРОЙСТВА for this card in either slot it has free,
-  // and the ROM's exit at $C835 is written for the Agat-9's memory map.
-  Machine.PRINTER_SLOTS = { 9: 3 };
+  // Slot 3 is the Agat-9's other free one. The Agat-7 has 1 and 6 free and the
+  // mouse has 6 too; a machine asked for both gives the printer slot 1 — see
+  // slotsFor. Neither is where every program looks: Word Master 1.0
+  // (examples/word-master.agc) drives $C0D0-$C0D3 and nothing else, which is
+  // slot 5, the stock Agat-7's 840K controller. That is for a container or an
+  // address to say — `printer=sm6337:5`.
+  Machine.PRINTER_SLOTS = { 7: 6, 9: 3 };
 
   // A profile's slots with overrides merged over them. An override may name a
   // different card, a different size, a second drive, or all of them; `null`
@@ -341,13 +344,30 @@
   // card stays, and on any other model each card goes where that model puts
   // one. Null when there is nothing to say, which is what resolveSlots and the
   // .agc writer both read as a stock machine.
+  //
+  // Two cards asked for can want the same slot — a mouse and a printer on an
+  // Agat-7 are both put in 6 — and a slot map holds one. The printer gives way,
+  // whichever was named first, to the lowest slot neither the stock machine
+  // nor anything else asked for is using. A card given a slot of its own is
+  // where it was put, and whoever put two there meant the second.
   Machine.slotsFor = function (model, cards, from) {
-    var out = {}, any = false, cls, e, n;
-    for (cls in (cards || {})) {
+    var stock = Machine.PROFILES[model === 7 ? 7 : 9].slots;
+    var out = {}, any = false, order = [], cls, e, n, own, i;
+    for (cls in (cards || {})) if (cls !== 'printer') order.push(cls);
+    if (cards && 'printer' in cards) order.push('printer');
+    for (i = 0; i < order.length; i++) {
+      cls = order[i];
       e = cards[cls];
-      n = e && e.slot !== undefined && model === from
-        ? e.slot : Machine.stockSlot(model, cls);
+      own = e && e.slot !== undefined && model === from;
+      n = own ? e.slot : Machine.stockSlot(model, cls);
       if (n < 0) continue;
+      // A class taken away empties the slot its card would have had, and not
+      // the card of another class that has been put there.
+      if (!e && out[n]) continue;
+      if (e && !own && out[n]) {
+        for (n = 1; n < 7 && (stock[n] || n in out); n++) {}
+        if (n > 6) continue;
+      }
       out[n] = e ? { card: e.card, ram: e.ram || 0 } : null;
       if (e && e.drives > 1) out[n].drives = e.drives;
       any = true;

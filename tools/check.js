@@ -2034,21 +2034,28 @@ async function printerCmd(roms) {
   slots[SLOT] = { card: 'printer' };
   const m = H.makeMachine(ctx, roms, { model: 9, slots: slots });
   const boot = H.insert(m, media, 0);
-  const card = m.cards[SLOT], cable = card.cable, cpu = m.cpu;
+  const card = m.cards[SLOT], cable = card.cable;
   m.reset();
   m.bootSlot(boot);
 
-  const run = (n) => { const e = cpu.cycles + n; while (cpu.cycles < e && !cpu.halted) cpu.step(); };
-  const screen = () => A.Video.dumpText(m);
-  const until = (what, pred, max) => {
-    const end = cpu.cycles + max;
-    while (cpu.cycles < end && !pred()) run(5e5);
-    if (pred()) return true;
-    fail++;
-    console.log('FAIL never got to: ' + what + '\n' + screen());
-    return false;
+  // A machine, as somebody at its keyboard has it: run it, read its screen,
+  // wait for something to be on it, type.
+  const drive = (m) => {
+    const cpu = m.cpu;
+    const run = (n) => { const e = cpu.cycles + n; while (cpu.cycles < e && !cpu.halted) cpu.step(); };
+    const screen = () => A.Video.dumpText(m);
+    const until = (what, pred, max) => {
+      const end = cpu.cycles + max;
+      while (cpu.cycles < end && !pred()) run(5e5);
+      if (pred()) return true;
+      fail++;
+      console.log('FAIL never got to: ' + what + '\n' + screen());
+      return false;
+    };
+    const type = (keys, per) => { for (const c of keys) { m.keyDown(H.keyCode(c)); run(per || 3e6); } };
+    return { run, screen, until, type };
   };
-  const type = (keys) => { for (const c of keys) { m.keyDown(H.keyCode(c)); run(3e6); } };
+  const { run, screen, until, type } = drive(m);
   const sent = () => A.Printer.bytes(card.capture());
   const printed = () => until('the end of the text', () => sent().length >= 141, 80e6) && run(3e6);
 
@@ -2146,6 +2153,51 @@ async function printerCmd(roms) {
   run(5e6);
   eq('a key abandons the wait with INIT', writes().indexOf(0x90) >= 0, true);
 
+  // ---- a program that asks nothing of the ROM -------------------------------
+  //
+  // examples/word-master.agc, Word Master 1.0, on an Agat-7: it drives
+  // $C0D0-$C0D3 itself and looks nowhere else, so its container puts the card
+  // in slot 5 where the stock machine has the 840K controller. The Agat-7's
+  // own way to the ROM is shut — TESTCOM7_840.agc's DOS answers PR#n with
+  // НЕТ УСТРОЙСТВА — and this is the way its programs took instead.
+  //
+  // What it sends a СМ 6337 is Epson's: ESC R, ESC x (КАЧЕСТВО ВКЛ), ESC U,
+  // ESC l 8 (ЛЕВЫЙ ОТСТУП 8), ESC A, and then the text in its own fonts as
+  // graphics, ESC Z in two passes a line.
+  {
+    const wm = await H.sniffFile(ctx, path.join(H.ROOT, 'examples/word-master.agc'));
+    const m7 = H.makeMachine(ctx, roms, { model: H.modelOf(wm), agc: wm.agc });
+    const at = H.insert(m7, A.mount(wm), 0);
+    const prn = m7.cards[5];
+    eq('the container puts a СМ6337 where the program looks',
+       [H.modelOf(wm), prn && prn.name, A.Machine.slotOfClass(m7.slots, 'fdd840')],
+       [7, 'СМ6337', -1]);
+    m7.reset();
+    m7.bootSlot(at);
+    const d = drive(m7);
+    const out = () => A.Printer.bytes(prn.capture());
+    if (d.until('the editor', () => /СВОБОДНЫХ БЛОКОВ/.test(d.screen()), 120e6)) {
+      d.type('HELLO~', 2e6);
+      d.type('^', 2e6);
+      d.until('the menu', () => /ПЕЧАТЬ/.test(d.screen()), 20e6);
+      d.type('↓↓↓↓↓↓↓↓~', 2e6);
+      d.until('the print menu', () => /НАЧАЛО ПЕЧАТИ/.test(d.screen()), 20e6);
+      d.type('↓↓↓~', 2e6);
+      d.until('the page prompt', () => /ПРОДОЛЖИТЬ ПЕЧАТЬ/.test(d.screen()), 40e6);
+      eq('the printer is set up before the page is asked about',
+         hexOf(out().subarray(256)),
+         '1b 52 0e 1b 78 01 1b 55 00 1b 6c 08 0d 1b 41 10 0d 0d 1b 78 00 0d');
+      d.type('~', 2e6);
+      d.until('the line to be printed', () => out().length >= 1138, 80e6);
+      d.run(5e6);
+      const b = out();
+      eq('a line of text goes out as graphics', [b.length, hexOf(b.subarray(278, 283))],
+         [1138, '0d 1b 5a 78 00']);
+      eq('...with the ROM never looked at', [prn.romMode & 2, prn.control.toString(16)],
+         [0, 'c0']);
+    }
+  }
+
   console.log(pass + ' passed, ' + fail + ' failed');
   if (fail) process.exit(1);
 }
@@ -2187,7 +2239,7 @@ async function urlkeysCmd(roms) {
   });
 
   let modelSel, ramSel, psromSel, xramSel, xram9Sel, mouseSel, printerSel,
-      printerRow, kbdSel, monitorSel;
+      kbdSel, monitorSel;
   let kindSlot, url, agcUrl, urlCardLayer, wantKbd, app;
   const location = { hash: '', replace(h) { this.hash = h; } };
   global.AGAT = A;
@@ -2269,7 +2321,6 @@ async function urlkeysCmd(roms) {
     xram9Sel = sel([32, 64, 128, 0]);
     mouseSel = sel(['', 'nippel', 'mars', 'mars-rom', 'mm8031']);
     printerSel = sel(['', 'sm6337']);
-    printerRow = { hidden: false };
     kbdSel = sel(['', 'agat', 'pc', 'used']);
     // From AGAT.MONITORS rather than a list written out here, so a monitor
     // added to the table is one this menu already offers. Its first key is
@@ -2308,8 +2359,7 @@ async function urlkeysCmd(roms) {
   eq('...which is where it is fitted',
      A.Machine.slotOfClass(app.slots, 'mouse'), 3);
 
-  // A printer is a card chosen by kind as a mouse is, on the one machine that
-  // takes one.
+  // A printer is a card chosen by kind as a mouse is.
   eq('a printer is a difference', await open('#model=9&printer=sm6337'),
      '#model=9&printer=sm6337');
   eq('and is fitted in the slot the Agat-9 has left', fitted(),
@@ -2317,21 +2367,34 @@ async function urlkeysCmd(roms) {
   eq('...with the ROM the monitor finds a printer by, and that printer\'s cable',
      [app.machine.read(0xc300), app.printerCard().cable.jumpers, app.printerLamp().name],
      [0x18, 0x04, 'СМ6337']);
-  eq('the menu says which', [printerSel.value, printerRow.hidden], ['sm6337', false]);
+  eq('the menu says which', printerSel.value, 'sm6337');
   eq('a printer beside a mouse is two cards',
      [await open('#model=9&mouse=nippel&printer=sm6337'), fitted()],
      ['#model=9&mouse=nippel&printer=sm6337',
       ['2:xram9', '3:printer-sm6337', '4:mouse-nippel', '5:fdd840', '6:fdd140']]);
   eq('a printer nobody makes is not a choice', await open('#model=9&printer=laser'),
      '#model=9');
-  eq('an Agat-7 is not offered one', await open('#printer=sm6337'), '#');
-  eq('...and has none', [A.Machine.slotOfClass(app.slots, 'printer'), printerRow.hidden],
-     [-1, true]);
+  eq('an Agat-7 takes one too, in the slot it has free',
+     [await open('#printer=sm6337'), fitted()],
+     ['#printer=sm6337', ['2:psrom', '3:fdd140', '4:xram', '5:fdd840', '6:printer-sm6337']]);
+  // Which is the mouse's as well. The mouse keeps it, whichever the address
+  // names first, and the address says where the printer went.
+  eq('a mouse and a printer on an Agat-7 do not share a slot',
+     [await open('#printer=sm6337&mouse=nippel'), fitted()],
+     ['#mouse=nippel&printer=sm6337:1',
+      ['1:printer-sm6337', '2:psrom', '3:fdd140', '4:xram', '5:fdd840', '6:mouse-nippel']]);
+  eq('...and reopen as they were', [await open('#mouse=nippel&printer=sm6337:1'), fitted()[0]],
+     ['#mouse=nippel&printer=sm6337:1', '1:printer-sm6337']);
+  // A program that looks in one slot only: Word Master drives $C0D0 and
+  // nowhere else, and on a stock Agat-7 that is the 840K controller's.
+  eq('a printer may be given the slot a program looks in',
+     [await open('#printer=sm6337:5'), fitted()],
+     ['#printer=sm6337:5', ['2:psrom', '3:fdd140', '4:xram', '5:printer-sm6337']]);
   await open('#model=9&printer=sm6337');
   modelSel.value = '7';
   applyModel();
-  eq('a printer does not follow the machine to an Agat-7',
-     [location.hash, A.Machine.slotOfClass(app.slots, 'printer')], ['#', -1]);
+  eq('a printer follows the machine to where an Agat-7 puts one',
+     [location.hash, A.Machine.slotOfClass(app.slots, 'printer')], ['#printer=sm6337', 6]);
 
   // --- a container the address names -----------------------------------------
   start();

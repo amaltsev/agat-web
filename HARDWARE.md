@@ -592,18 +592,33 @@ description (ТО §2), standard on the Agat-9 and used by Agat-7 software too.
 `src/printer.js`; agat-emulator's `printer/printer9.c`.
 
 No profile fits it. The gear popup, the address and an `.agc` fit it by the
-printer on the end of its cable — `printer-sm6337` — in slot 3 of an Agat-9
-(`Machine.PRINTER_SLOTS`), and a tool's slot map can say bare `printer` and
-spell the cable out. There are two reasons it is asked for rather than stock,
-as it is in agat-emulator's Agat-9 (`sysconf.c:79`, slot 4):
+printer on the end of its cable — `printer-sm6337` — in slot 3 of an Agat-9 and
+slot 6 of an Agat-7 (`Machine.PRINTER_SLOTS`), and a tool's slot map can say
+bare `printer` and spell the cable out. Slot 6 is the Agat-7's mouse slot too;
+asked for both, `Machine.slotsFor` leaves the mouse there and gives the printer
+slot 1. It is asked for rather than stock, as it is in agat-emulator's Agat-9
+(`sysconf.c:79`, slot 4), because its `$Cn00` page begins with the `$18` a
+parallel mouse is looked for by: Klondike takes the first such slot from 2 up
+and MouseGraf 4.4 the first from 7 down, so with both cards fitted one of them
+polls the printer for its mouse.
 
-- its `$Cn00` page begins with the `$18` a parallel mouse is looked for by.
-  Klondike takes the first such slot from 2 up and MouseGraf 4.4 the first from
-  7 down, so with both cards fitted one of them polls the printer for its mouse;
-- the Agat-7 cannot use it this way at all: its DOS answers `PR#n` with
-  «НЕТ УСТРОЙСТВА» for the card in either free slot, measured, and the ROM's
-  exit at `$C835` is written for the Agat-9's memory map. So the Agat-7 is not
-  offered one.
+**The two machines reach it differently.** On the Agat-9 `PR#n` goes through
+the ROM, and that is how the factory's test prints. On the Agat-7 the one DOS
+tried — `TESTCOM7_840.agc`'s, with the card in slot 1 and in slot 6 — answers
+`PR#n` with «НЕТ УСТРОЙСТВА», and why has not been looked into. Agat-7 programs
+drive the three registers themselves instead: Word Master 1.0
+(`examples/word-master.agc`, Дмитрий Гриненко, 1991) stores once to `$C0D3`, puts the
+byte at `$C0D0`, strobes `$40` then `$C0` at `$C0D1`, resets with `$90`, polls
+`$C0D2` — and never reads `$C500` or `$C800`. It looks in **slot 5 and nowhere
+else**, which on the stock Agat-7 is the 840K controller, so its container
+moves the card there.
+
+What it sends is worth knowing before a СМ6337 is built. Its printer menu
+offers СМ 6337, CPA / D100, CPF H-80, EPSON FX-85, FX/LX 800 and FX-1050, and to
+the СМ 6337 it speaks **Epson's ESC/P**: `ESC R`, `ESC x` for quality, `ESC U`,
+`ESC l` for the left margin, `ESC A` for the line spacing — and then the text,
+in its own fonts, as graphics: `ESC Z` rows with `ESC J` and `ESC j` feeds
+between them, two passes to a line.
 
 It is three registers and a ROM, and **there is no 8255 on it**: a К555ИР27
 latch, a К555ТМ8, a К555АП5 buffer (agatcomp.ru `Hardware/IO/io9.shtml`, the
@@ -734,7 +749,9 @@ off.
 
 `node tools/check.js printer` runs the factory's ТЕСТ 'ПЕЧАТЬ' against it: the
 text under all four code tables, complemented, with the full handshake, with
-BUSY inverted, into a slow printer, and into one that is off.
+BUSY inverted, into a slow printer, and into one that is off. Then
+Word Master on an Agat-7 from its container, a line of text out as
+graphics with the ROM never read.
 
 ---
 

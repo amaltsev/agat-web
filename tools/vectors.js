@@ -471,8 +471,25 @@ function eq(what, got, want) {
   // one class, in the slot the Agat-9 has left and nowhere on an Agat-7.
   eq('a printer is a class', ['printer', 'printer-sm6337', 'mouse-mars', 'fdd140']
      .map(A.Machine.classOf), ['printer', 'printer', 'mouse', 'fdd140']);
-  eq('...with a slot on the Agat-9 alone',
-     [A.Machine.stockSlot(9, 'printer'), A.Machine.stockSlot(7, 'printer')], [3, -1]);
+  eq('...with a slot on each machine',
+     [A.Machine.stockSlot(9, 'printer'), A.Machine.stockSlot(7, 'printer')], [3, 6]);
+  // The Agat-7's is the mouse's as well. The printer gives way, whichever was
+  // named first; a card given a slot stays in it; and a class taken away does
+  // not take another's card with it.
+  const both = { printer: { card: 'printer-sm6337' }, mouse: { card: 'mouse-mars' } };
+  eq('a mouse and a printer do not share a slot',
+     A.Machine.slotsFor(7, both, 7),
+     { 6: { card: 'mouse-mars', ram: 0 }, 1: { card: 'printer-sm6337', ram: 0 } });
+  eq('...and have one each on an Agat-9', Object.keys(A.Machine.slotsFor(9, both, 9)), ['3', '4']);
+  eq('a printer given a slot is where it was put',
+     A.Machine.slotsFor(7, { printer: { card: 'printer-sm6337', slot: 5 } }, 7),
+     { 5: { card: 'printer-sm6337', ram: 0 } });
+  eq('no printer does not empty the mouse\'s slot',
+     A.Machine.slotsFor(7, { mouse: { card: 'mouse-mars' }, printer: null }, 7),
+     { 6: { card: 'mouse-mars', ram: 0 } });
+  eq('...nor no mouse the printer\'s',
+     A.Machine.slotsFor(7, { mouse: null, printer: { card: 'printer-sm6337' } }, 7),
+     { 6: { card: 'printer-sm6337', ram: 0 } });
   eq('the СМ6337 is its cable', [A.Printer.kindOf('printer-sm6337').jumpers,
      A.Printer.kindOf('printer-laser'), A.Printer.kindOf('mouse-mars')], [0x04, null, null]);
   const fitted = new A.Machine({ model: 9 });

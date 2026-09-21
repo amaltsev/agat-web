@@ -590,9 +590,9 @@
     </select>
     <label title="Steer the mouse trackpad-style instead of capturing the pointer (default on touchscreen devices)"><input type="checkbox" id="trackpad"> trackpad</label>
   </div>
-  <div class="row" id="printerrow">
+  <div class="row">
     <span class="key">Printer</span>
-    <select id="printer" title="The printer card, and the printer its cable goes to. What is sent is kept: the lamp's ⋯ shows it">
+    <select id="printer" title="The printer card, and the printer its cable goes to. What is sent is kept: the lamp's ⋯ shows it. A program that looks in one slot only wants the card there: printer=sm6337:5 in the address">
       <option value="">no printer</option>
       <option value="sm6337">СМ6337</option>
     </select>
@@ -707,7 +707,8 @@
       monitor, the volume and <b>mute</b>, with <b>Boot</b> and <b>Reset</b>.
     </td></tr>
     <tr><td><b>Printer</b></td><td>
-      Agat-9 only, and off by default. <code>PR#3</code> prints to it. Nothing
+      Off by default; slot 3 on an Agat-9, where <code>PR#3</code> prints to
+      it, and slot 6 on an Agat-7. Nothing
       is drawn: what the machine sends is kept, and the lamp's
       <code>⋯</code> shows it as text and saves it — the bytes, or the capture
       a printer can be run from.
@@ -798,7 +799,6 @@
   var xram9Sel = document.getElementById('xram9');
   var mouseSel = document.getElementById('mouse');
   var printerSel = document.getElementById('printer');
-  var printerRow = document.getElementById('printerrow');
   var monitorSel = document.getElementById('monitor');
   var kbdSel = document.getElementById('kbd');
   var layoutBtn = document.getElementById('layout');
@@ -889,9 +889,8 @@
 
   // The cards chosen by kind rather than by size: `mouse-nippel`,
   // `printer-sm6337`. The class is the key in the address and the prefix of the
-  // card's name, and the kind is what the menu holds. An Agat-7 has no printer
-  // to offer — Machine.PRINTER_SLOTS says why.
-  var KIND_CARDS = { 7: ['mouse'], 9: ['mouse', 'printer'] };
+  // card's name, and the kind is what the menu holds.
+  var KIND_CARDS = { 7: ['mouse', 'printer'], 9: ['mouse', 'printer'] };
   var KIND_SEL = { mouse: mouseSel, printer: printerSel };
 
   // Every card class the address has a word for, in the order they are written.
@@ -928,7 +927,6 @@
     ramSel.disabled = nine;
     psromSel.hidden = xramSel.hidden = nine;
     xram9Sel.hidden = !nine;
-    printerRow.hidden = !nine;
   }
 
   // What the menus say the machine is fitted with, as a card layer. Absolute

@@ -165,9 +165,11 @@ and 1.6 will not touch it.  The slot is the container's to
 choose; the page puts one in slot 6 on an Agat-7
 and slot 4 on an Agat-9, which is what each model leaves free.
 
-`printer-sm6337` is the Agat-9's printer card with a СМ6337's cable on it, for a
-program that prints; the page puts it in slot 3. What is printed is not kept in
-the container. A printer and a parallel mouse in one machine is a machine in
+`printer-sm6337` is the printer card with a СМ6337's cable on it, for a program
+that prints. The page puts it in slot 3 on an Agat-9 and slot 6 on an Agat-7; a
+program that drives the card itself may look in one slot only, and the
+container says which — `examples/word-master.agc` puts it in 5, in place of the
+stock 840K controller. What is printed is not kept in the container. A printer and a parallel mouse in one machine is a machine in
 which one program or another takes the printer card for its mouse — see
 [HARDWARE.md](HARDWARE.md#the-printer-card).
 
