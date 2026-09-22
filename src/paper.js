@@ -32,12 +32,15 @@
 //
 // ---- where a page ends -----------------------------------------------------
 //
-// The printer feeds a fixed number of paper steps per form, and a form feed
-// advances to the next multiple of it. Measured on this firmware, with nothing
-// sent to change it, that is **2916 steps** — 12.15" — and it does not move
-// when the line spacing does. АР2 C n sets it to n lines of 1/6" (66 lines
-// measures 2640 steps, exactly 11"), and the РЭ has no figure for the default
-// to check 2916 against.
+// The printer keeps the form length at $746D as a flat count of paper steps, and
+// a form feed advances to the next multiple of it. АР2 C n multiplies n by the
+// line spacing *in force when the command arrives* and stores that, which is
+// why changing the spacing afterwards does not move the form — РЭ §7.9.40 says
+// so in as many words, and 66 lines at the default spacing measures 2640 steps,
+// exactly 11".
+//
+// The power-on value is the ROM constant $0B64 at $024E: **2916 steps**, which
+// in the firmware's own arithmetic of 240 steps to the inch is 12.15".
 //
 // `form` here defaults to the height of the sheet rather than to the printer's
 // 2916, so that asking for A4 gives pages of A4 and not of something 0.46"
