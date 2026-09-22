@@ -31,6 +31,7 @@ const MODULES = [
   'src/i8253.js',
   'src/i8259.js',
   'src/sm6337.js',
+  'src/paper.js',
   'src/keyboard.js',
   'src/keyview.js',
   'src/info.js',

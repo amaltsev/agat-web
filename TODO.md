@@ -49,8 +49,15 @@
     live after — the gear's Printer row is where it is chosen, and `s` events
     are BUSY coming back. Its character generator against `AGAT.Printer.text`'s
     ГОСТ table is the first thing to check.
-  - The printer on the screen: the head and a few lines of paper moving, and
-    whole sheets as PDF.
+  - The printer on the screen: the head and a few lines of paper moving. The
+    paper itself is in (`src/paper.js`): A4, A3 or a roll, pages cut where the
+    form feed cuts them, ink that adds up where it lands twice.
+  - Sheets as PDF, one Flate image a page — CompressionStream does the
+    deflating, so it needs nothing that is not here already.
+  - Jitter on a strike: x/y and how hard it hits, so overstrikes stand out and
+    the page looks its age. `Paper.strike` is where it goes.
+  - The СМ6337 driven from Agat cycles rather than its own clock, so a replay
+    prints the same page twice; `Printer`'s cable already passes `now`.
   - SM6337.md's "Not settled": the paper step rate, needle flight time, the
     serial port, the head fault, the .06 firmware and its schematic album.
   - Reading a printed page back as text, which would make the switch report an

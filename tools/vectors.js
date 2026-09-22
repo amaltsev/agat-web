@@ -3850,3 +3850,105 @@ async function dosTests() {
        'track 17 sector 0 is not a DOS 3.3 VTOC');
   }
 }
+
+// --- the paper --------------------------------------------------------------
+//
+// Geometry only: given a needle mask and a place, where does the ink go, and
+// which sheet is it on. No printer, so nothing here waits on one.
+{
+  const sheet = (o) => new A.Paper(o);
+  const rows = (p, i) => {
+    const g = p.page(i), out = [];
+    for (let y = 0; y < p.depth(i); y++) {
+      for (let x = 0; x < g.width; x++) {
+        if (g.ink[y * g.width + x]) { out.push(y); break; }
+      }
+    }
+    return out;
+  };
+  const span = (r) => (r.length ? [r[0], r[r.length - 1]] : null);
+
+  // A sheet is its own size, and dpi is the only thing that scales it.
+  eq('A4 at 180 dpi', [sheet({}).width, sheet({}).height], [1489, 2104]);
+  eq('the same sheet at 360', [sheet({ dpi: 360 }).width, sheet({ dpi: 360 }).height],
+     [2977, 4208]);
+  eq('A3 is the wider one', sheet({ size: 'A3' }).width, 2104);
+  eq('a roll has no height of its own', sheet({ size: 'roll' }).height, 0);
+  eq('and no such paper is refused',
+     (() => { try { sheet({ size: 'A5' }); return 'no throw'; } catch (e) { return e.message; } })(),
+     'paper: no such size: A5');
+
+  // The nine needles are 1/72" apart, so at 180 dpi they are 2.5 px apart and
+  // the column they make is 8 * 2.5 deep plus the dot itself.
+  {
+    const p = sheet({});
+    p.strike(0x1ff, 0, 0);
+    eq('nine needles, top one at the top of the sheet', span(rows(p, 0)), [0, 21]);
+    eq('...and the first alone reaches only as far as a dot', (() => {
+      const q = sheet({}); q.strike(0x001, 0, 0); return span(rows(q, 0));
+    })(), [0, 1]);
+    eq('...the ninth sits 8/72 inch below it', (() => {
+      const q = sheet({}); q.strike(0x100, 0, 0); return span(rows(q, 0));
+    })(), [19, 21]);
+  }
+
+  // A carriage step is 1/120", a paper step 1/240", so at 240 dpi a strike 120
+  // steps along and 240 steps down lands a dot centred one inch into each.
+  {
+    const p = sheet({ dpi: 240 });
+    p.strike(0x001, 120, 240);
+    const b = p.bounds(0);
+    eq('one inch across and one inch down, at 240 dpi',
+       [b.x + (b.width - 1) / 2, b.y + (b.height - 1) / 2], [240, 240]);
+  }
+
+  // Ink adds up, which is what makes an overstrike visible.
+  {
+    const p = sheet({});
+    const at = 40 * 180 / 120;              // the dot's middle, in pixels
+    p.strike(0x001, 40, 0);
+    const once = p.page(0).ink[at];
+    p.strike(0x001, 40, 0);
+    const twice = p.page(0).ink[at];
+    eq('striking twice in one place is darker than once', [once > 0, twice > once], [true, true]);
+    eq('...and two strikes are counted as two', p.strikes, 2);
+  }
+
+  // A page ends where the form does.
+  {
+    const p = sheet({ form: 2400 });          // 10 inches
+    p.strike(0x001, 0, 0);
+    p.strike(0x001, 0, 2400);                 // the first line of the next form
+    p.strike(0x001, 0, 4800);
+    eq('three forms make three sheets', p.count(), 3);
+    eq('and each starts at the top of its own', [span(rows(p, 1)), span(rows(p, 2))],
+       [[0, 1], [0, 1]]);
+  }
+
+  // A form longer than the sheet runs off the bottom, as it would on paper.
+  {
+    const p = sheet({ form: 2916 });          // what the printer itself does
+    p.strike(0x001, 0, 2900);                 // still inside the form, past A4
+    eq('ink below the sheet is lost, not wrapped', [p.lost, p.count()], [1, 0]);
+  }
+
+  // A roll is as long as what was printed on it.
+  {
+    const p = sheet({ size: 'roll' });
+    p.strike(0x001, 0, 0);
+    eq('a roll starts short', p.depth(0) < 100, true);
+    p.strike(0x001, 0, 2400);
+    eq('...and grows to reach the ink', p.depth(0) >= Math.round(2400 * 180 / 240), true);
+    eq('...without ever splitting', p.count(), 1);
+  }
+
+  // Where the ink actually is, for a crop.
+  {
+    const p = sheet({});
+    p.strike(0x001, 120, 240);
+    const b = p.bounds(0);
+    eq('bounds find the one dot', [b.width <= 4, b.height <= 4, b.x > 170, b.y > 170],
+       [true, true, true, true]);
+    eq('and an untouched sheet has none', p.bounds(5), null);
+  }
+}

@@ -8,7 +8,13 @@
 //   --key ТЕСТ         hold a key through power-on (ПС ПФ ТЕСТ КР), which is how
 //                      the self-tests are started
 //   --seconds N        how long to let it run after the last byte     (10)
-//   --out page.png     where to draw                                  (tmp/sm6337.png)
+//   --out page.png     where to draw; one file a page, -1 -2 … when
+//                      there is more than one                         (tmp/sm6337.png)
+//   --paper A4|A3|roll what is in the machine                         (A4)
+//   --dpi N            how finely to draw it                          (180)
+//   --form N           paper steps to a page; the printer's own is 2916
+//   --crop             trim each page to its ink, for a look at output
+//                      rather than at a sheet
 //   --wide             the A3 machine
 //   --s5 HH --s6 HH    the DIP switches, as the firmware reads them
 //   --flight N         microseconds from firing a needle to the paper, which
@@ -38,6 +44,10 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--s5') opt.s5 = parseInt(args[++i], 16);
   else if (a === '--s6') opt.s6 = parseInt(args[++i], 16);
   else if (a === '--flight') opt.flight = +args[++i];
+  else if (a === '--paper') opt.paper = args[++i];
+  else if (a === '--dpi') opt.dpi = +args[++i];
+  else if (a === '--form') opt.form = +args[++i];
+  else if (a === '--crop') opt.crop = true;
   else if (a === '--trace') opt.trace = true;
   else if (a === '--ports') opt.ports = true;
   else file = a;
@@ -58,8 +68,8 @@ else if (opt.text) {
     h ? String.fromCharCode(parseInt(h, 16)) : { r: '\r', n: '\n', e: '\x1b', '\\': '\\' }[c]), 'latin1');
 }
 
-const strikes = [];
-p.onStrike = (n, x, y, t) => strikes.push([n, x, y, t]);
+const paper = new ctx.AGAT.Paper({ size: opt.paper || 'A4', dpi: opt.dpi || 180, form: opt.form });
+p.onStrike = (n, x, y) => paper.strike(n, x, y);
 let dir = 0, lastX = p.x, moves = 0, feeds = 0;
 p.onCarriage = (x, t) => {
   const d = Math.sign(x - lastX);
@@ -93,33 +103,15 @@ if (sent < bytes.length) console.log('gave up with %d of %d bytes sent: BUSY nev
 p.run(opt.seconds);
 
 console.log('%d bytes sent, %d strikes, %d carriage steps, %d paper steps, carriage at %d, paper at %d, %s s',
-            sent, strikes.length, moves, feeds, p.x, p.y, (p.cpu.cycles / HZ).toFixed(1));
+            sent, paper.strikes, moves, feeds, p.x, p.y, (p.cpu.cycles / HZ).toFixed(1));
 if (p.pic.unsupported || p.d17.unsupported || p.d24.unsupported) {
   console.log('unsupported chip features touched: ВН59 %d, D17 %d, D24 %d',
               p.pic.unsupported, p.d17.unsupported, p.d24.unsupported);
 }
-if (!strikes.length) process.exit(0);
+if (!paper.strikes) process.exit(0);
+if (paper.lost) console.log('%d needles came down off the paper', paper.lost);
 
 // ---- draw -----------------------------------------------------------------
-
-const PX = 3, PY = 360 / 240, PITCH = 5, R = 2.3, MARGIN = 40;
-let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-for (const [, x, y] of strikes) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-const W = Math.ceil((x1 - x0) * PX) + 2 * MARGIN, Hh = Math.ceil((y1 - y0) * PY + 8 * PITCH) + 2 * MARGIN;
-const ink = new Float32Array(W * Hh);
-for (const [n, x, y] of strikes) {
-  for (let k = 0; k < 9; k++) {
-    if (!(n & (1 << k))) continue;
-    const cx = MARGIN + (x - x0) * PX, cy = MARGIN + (y - y0) * PY + k * PITCH;
-    for (let yy = Math.floor(cy - R - 1); yy <= cy + R + 1; yy++) {
-      for (let xx = Math.floor(cx - R - 1); xx <= cx + R + 1; xx++) {
-        const d = Math.hypot(xx - cx, yy - cy);
-        const a = d <= R - 0.5 ? 1 : d >= R + 0.5 ? 0 : R + 0.5 - d;
-        if (a > 0) ink[yy * W + xx] = Math.min(1, ink[yy * W + xx] + a * 0.85);
-      }
-    }
-  }
-}
 
 let TAB = null;
 function crc32(buf) {
@@ -135,23 +127,49 @@ function crc32(buf) {
   for (let i = 0; i < buf.length; i++) c = TAB[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
   return c ^ -1;
 }
-const raw = Buffer.alloc((W + 1) * Hh);
-for (let y = 0, o = 0; y < Hh; y++) {
-  raw[o++] = 0;
-  for (let x = 0; x < W; x++) raw[o++] = Math.round(250 - ink[y * W + x] * 220);
-}
 const chunk = (type, data) => {
   const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
   const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
   const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body) >>> 0);
   return Buffer.concat([len, body, crc]);
 };
-const ihdr = Buffer.alloc(13);
-ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(Hh, 4); ihdr[8] = 8; ihdr[9] = 0;
+
+// Grey, one byte a pixel, straight out of the page: the buffer holds ink, the
+// PNG wants light, so the one is the other subtracted from paper white.
+function png(page, box) {
+  const W = box.width, Hh = box.height;
+  const raw = Buffer.alloc((W + 1) * Hh);
+  for (let y = 0, o = 0; y < Hh; y++) {
+    raw[o++] = 0;
+    for (let x = 0; x < W; x++) {
+      raw[o++] = 250 - Math.round(page.ink[(y + box.y) * page.width + x + box.x] * 220 / 255);
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(Hh, 4); ihdr[8] = 8; ihdr[9] = 0;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+const pages = paper.pages();
+const MARGIN = Math.round(paper.dpi / 9);
 fs.mkdirSync(path.dirname(path.resolve(opt.out)), { recursive: true });
-fs.writeFileSync(opt.out, Buffer.concat([
-  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-  chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
-]));
-console.log('%s  %dx%d, carriage steps %s..%s, paper steps %d..%d', opt.out, W, Hh, x0.toFixed(2), x1.toFixed(2), y0, y1);
+pages.forEach((page, i) => {
+  let box = { x: 0, y: 0, width: page.width, height: paper.depth(i) };
+  if (opt.crop) {
+    const b = paper.bounds(i);
+    if (!b) return;
+    box = { x: Math.max(0, b.x - MARGIN), y: Math.max(0, b.y - MARGIN),
+            width: 0, height: 0 };
+    box.width = Math.min(page.width - box.x, b.width + 2 * MARGIN);
+    box.height = Math.min(paper.depth(i) - box.y, b.height + 2 * MARGIN);
+  }
+  const out = pages.length > 1
+    ? opt.out.replace(/(\.[^.]+)?$/, '-' + (i + 1) + '$1') : opt.out;
+  fs.writeFileSync(out, png(page, box));
+  console.log('%s  %dx%d px at %d dpi%s', out, box.width, box.height, paper.dpi,
+              opt.crop ? '  (cropped to the ink)' : '');
+});
 }
