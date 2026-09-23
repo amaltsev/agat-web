@@ -38,9 +38,12 @@
   // whatever the platform's zlib defaults to, which is why nothing here should
   // ever compare compressed bytes for equality.
   function gzip(bytes) { return through(new CompressionStream('gzip'), bytes); }
+  // zlib rather than gzip: what a PDF calls FlateDecode.
+  function deflate(bytes) { return through(new CompressionStream('deflate'), bytes); }
   function gunzip(bytes) { return through(new DecompressionStream('gzip'), bytes); }
 
   AGAT.gzip = gzip;
+  AGAT.deflate = deflate;
   AGAT.gunzip = gunzip;
   AGAT.unpack = function (b64) { return gunzip(b64ToBytes(b64)); };
 

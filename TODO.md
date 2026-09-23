@@ -52,8 +52,8 @@
   - The printer on the screen: the head and a few lines of paper moving. The
     paper itself is in (`src/paper.js`): A4, A3 or a roll, pages cut where the
     form feed cuts them, ink that adds up where it lands twice.
-  - Sheets as PDF, one Flate image a page — CompressionStream does the
-    deflating, so it needs nothing that is not here already.
+  - PDF is in (`src/pdf.js`, `tools/sm6337.js --pdf`). What it does not do yet:
+    a title or a date in the document information, and any bit depth but eight.
   - Jitter on a strike: x/y and how hard it hits, so overstrikes stand out and
     the page looks its age. `Paper.strike` is where it goes.
   - The СМ6337 driven from Agat cycles rather than its own clock, so a replay

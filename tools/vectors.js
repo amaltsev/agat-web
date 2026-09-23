@@ -3952,3 +3952,80 @@ async function dosTests() {
     eq('and an untouched sheet has none', p.bounds(5), null);
   }
 }
+
+// --- pages handed over as they finish ----------------------------------------
+{
+  const made = (o) => new A.Paper(Object.assign({ size: 'A4', dpi: 90, form: 2400 }, o));
+
+  // Pages go out in order, and a form fed past is a blank sheet in the stack
+  // rather than a hole in the numbering.
+  {
+    const got = [];
+    const p = made({ retain: 1, onPage: (i) => got.push(i) });
+    p.strike(0x001, 100, 0);
+    p.strike(0x001, 100, 3 * 2400);      // two forms fed past
+    p.finish();
+    eq('every page is handed over, blanks included', got, [0, 1, 2, 3]);
+  }
+
+  // Only `retain` of them are alive, which is the whole point.
+  {
+    let peak = 0;
+    const p = made({ retain: 2, onPage: () => {} });
+    for (let k = 0; k < 20; k++) {
+      p.strike(0x001, 100, k * 2400);
+      peak = Math.max(peak, p.sheets.filter(Boolean).length);
+    }
+    eq('twenty pages, never more than three buffers', peak <= 3, true);
+  }
+
+  // АР2 j n winds the paper back; far enough back is a jam, not lost ink.
+  {
+    const p = made({ retain: 2, onPage: () => {} });
+    p.strike(0x001, 100, 4 * 2400);      // pages 0 and 1 go, 2 3 4 stay
+    p.strike(0x001, 100, 3 * 2400);      // back a page, still in the window
+    eq('winding back inside the window is fine', [p.jammed, p.lost], [0, 0]);
+    p.strike(0x001, 100, 0);             // back to page 0, long gone
+    eq('...and past it is a jam, not lost ink', [p.jammed, p.lost], [1, 0]);
+  }
+
+  // With nobody listening, nothing is let go of.
+  {
+    const p = made({});
+    p.strike(0x001, 100, 0);
+    p.strike(0x001, 100, 5 * 2400);
+    eq('no onPage, so every page is still there', [p.count(), p.jammed], [6, 0]);
+  }
+}
+
+// --- the PDF ------------------------------------------------------------------
+//
+// Structure only: the deflating is the platform's, so the pages here are given
+// a payload straight out rather than made from ink.
+{
+  const text = (b) => Buffer.from(b).toString('latin1');
+  const pdf = new A.Pdf({ dpi: 180 });
+  pdf.wrote(360, 540, new ctx.Uint8Array([1, 2, 3]));
+  pdf.wrote(360, 540, new ctx.Uint8Array([4, 5]));
+  const out = text(pdf.finish());
+
+  eq('it says what it is', out.slice(0, 8), '%PDF-1.4');
+  eq('and where it ends', out.trim().slice(-5), '%%EOF');
+  eq('two pages counted', /\/Type \/Pages \/Count 2/.test(out), true);
+  eq('...both of them listed', /\/Kids \[3 0 R 6 0 R\]/.test(out), true);
+  eq('a page is 180 dpi turned into points', /\/MediaBox \[0 0 144\.00 216\.00\]/.test(out), true);
+  eq('the image is grey and deflated',
+     /\/ColorSpace \/DeviceGray \/BitsPerComponent 8\n   \/Filter \/FlateDecode \/Length 3/.test(out), true);
+  eq('eight objects, and the free one', /xref\n0 9\n0000000000 65535 f /.test(out), true);
+
+  // Every offset in the table has to land on the object it claims.
+  {
+    // "xref", the range, the free entry, then one row an object.
+    const rows = out.slice(out.indexOf('xref\n')).split('\n').slice(3, 11);
+    const bad = rows.map((r, i) => {
+      const at = parseInt(r.slice(0, 10), 10);
+      return out.slice(at, at + 8).indexOf((i + 1) + ' 0 obj') === 0 ? null : i + 1;
+    }).filter(Boolean);
+    eq('and the cross-reference table points at all eight', bad, []);
+  }
+}

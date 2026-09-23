@@ -15,6 +15,9 @@
 //   --form N           paper steps to a page; the printer's own is 2916
 //   --crop             trim each page to its ink, for a look at output
 //                      rather than at a sheet
+//   --pdf out.pdf      every page into one PDF instead of a PNG apiece; pages
+//                      are compressed and let go of as they finish, so a long
+//                      job costs its output and not its length
 //   --wide             the A3 machine
 //   --s5 HH --s6 HH    the DIP switches, as the firmware reads them
 //   --flight N         microseconds from firing a needle to the paper, which
@@ -48,6 +51,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--dpi') opt.dpi = +args[++i];
   else if (a === '--form') opt.form = +args[++i];
   else if (a === '--crop') opt.crop = true;
+  else if (a === '--pdf') opt.pdf = args[++i];
   else if (a === '--trace') opt.trace = true;
   else if (a === '--ports') opt.ports = true;
   else file = a;
@@ -68,8 +72,18 @@ else if (opt.text) {
     h ? String.fromCharCode(parseInt(h, 16)) : { r: '\r', n: '\n', e: '\x1b', '\\': '\\' }[c]), 'latin1');
 }
 
-const paper = new ctx.AGAT.Paper({ size: opt.paper || 'A4', dpi: opt.dpi || 180, form: opt.form });
-p.onStrike = (n, x, y) => paper.strike(n, x, y);
+const dpi = opt.dpi || 180;
+const pdf = opt.pdf ? new ctx.AGAT.Pdf({ dpi }) : null;
+let chain = Promise.resolve(), peak = 0;
+const paper = new ctx.AGAT.Paper({
+  size: opt.paper || 'A4', dpi, form: opt.form,
+  onPage: pdf ? (i, page) => { chain = chain.then(() => pdf.add(page)); } : null,
+});
+p.onStrike = (n, x, y) => {
+  paper.strike(n, x, y);
+  const live = paper.sheets.filter(Boolean).length;
+  if (live > peak) peak = live;
+};
 let dir = 0, lastX = p.x, moves = 0, feeds = 0;
 p.onCarriage = (x, t) => {
   const d = Math.sign(x - lastX);
@@ -153,6 +167,19 @@ function png(page, box) {
   ]);
 }
 
+if (pdf) {
+  paper.finish();
+  chain.then(() => {
+    const bytes = pdf.finish();
+    fs.mkdirSync(path.dirname(path.resolve(opt.pdf)), { recursive: true });
+    fs.writeFileSync(opt.pdf, bytes);
+    console.log('%s  %d pages at %d dpi, %d KB, never more than %d page%s in memory',
+                opt.pdf, pdf.pages, dpi, Math.round(bytes.length / 1024),
+                peak, peak === 1 ? '' : 's');
+    if (paper.jammed) console.log('%d strikes came back to a page already written', paper.jammed);
+  }).catch((e) => { console.error(e); process.exit(1); });
+} else {
+
 const pages = paper.pages();
 const MARGIN = Math.round(paper.dpi / 9);
 fs.mkdirSync(path.dirname(path.resolve(opt.out)), { recursive: true });
@@ -172,4 +199,5 @@ pages.forEach((page, i) => {
   console.log('%s  %dx%d px at %d dpi%s', out, box.width, box.height, paper.dpi,
               opt.crop ? '  (cropped to the ink)' : '');
 });
+}
 }

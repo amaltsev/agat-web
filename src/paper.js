@@ -50,6 +50,24 @@
 //
 // Ink that falls past the bottom of the sheet is dropped rather than wrapped —
 // on paper it would be on the platen.
+//
+// ---- handing pages over as they finish -------------------------------------
+//
+// A hundred-page manual is a hundred page buffers, and at A3 and 360 dpi that is
+// 25 MB each. So when `onPage` is given, a page is handed to it and dropped as
+// soon as the paper has gone far enough past that nothing can come back to it,
+// and only `retain` of them are alive at once. Whoever takes the page owns it:
+// compress it, draw it, throw it away.
+//
+// "Far enough" has to be a policy rather than a fact, because АР2 j n feeds the
+// paper *backwards* — up to 255 × 0,118 mm at a time, which is 283 paper steps,
+// and nothing stops a program sending it twice. Two pages of slack is far more
+// than any real use of it (superscripts, a second pass over a line) and the
+// alternative is keeping everything. A strike that does arrive for a page
+// already handed over is counted in `jammed` and dropped, which is what a real
+// machine would do to you for winding the platen back that far.
+//
+// With no `onPage`, nothing is released and every page stays for `pages()`.
 (function (AGAT) {
   'use strict';
 
@@ -72,7 +90,8 @@
   // opts: size 'A4' | 'A3' | 'roll', dpi, form (paper steps to a page),
   //       left (the carriage step at the sheet's left edge),
   //       top (the paper step at the first sheet's top edge),
-  //       dot (a dot across, in inches).
+  //       dot (a dot across, in inches),
+  //       onPage(i, page) to take finished pages, retain how many to keep.
   function Paper(opts) {
     opts = opts || {};
     var name = opts.size || 'A4';
@@ -90,10 +109,15 @@
     this.form = opts.form || (this.roll ? 0 : Math.round(sheet.h * STEPS_Y));
 
     this.radius = (opts.dot || DOT) * this.dpi / 2;
-    this.sheets = [];         // index -> { ink, height } , only where ink landed
+    this.sheets = [];         // index -> { ink, height }, only where ink landed
+    this.onPage = opts.onPage || null;
+    this.retain = opts.retain === undefined ? 2 : opts.retain;
+    this.gone = -1;           // the last page handed over and let go of
+    this.high = -1;           // the furthest page anything has landed on
     this.strikes = 0;
     this.dots = 0;
     this.lost = 0;            // needles that came down off the paper
+    this.jammed = 0;          // ...and came down on a page already handed over
   }
 
   Paper.SHEETS = SHEETS;
@@ -103,6 +127,7 @@
   Paper.prototype.page = function (i) {
     var p = this.sheets[i];
     if (p) return p;
+    if (i <= this.gone) return null;
     p = { width: this.width, height: this.roll ? 0 : this.height, reach: 0,
           ink: this.roll ? new Uint8Array(0) : new Uint8Array(this.width * this.height) };
     this.sheets[i] = p;
@@ -116,6 +141,26 @@
     var out = [], i;
     for (i = 0; i < this.sheets.length; i++) out.push(this.page(i));
     return out;
+  };
+
+  // Hand over every page up to and including `upTo` that has not gone yet, in
+  // order and blanks included — a form fed past is a blank sheet in the stack
+  // and leaving a hole in the numbering would be worse than the buffer it costs.
+  Paper.prototype.release = function (upTo) {
+    var i, p;
+    if (!this.onPage) return;
+    for (i = this.gone + 1; i <= upTo; i++) {
+      p = this.page(i);
+      this.gone = i;
+      this.sheets[i] = null;
+      this.onPage(i, p);
+    }
+  };
+
+  // No more ink is coming: hand over what is left. A roll is one page and only
+  // reaches here.
+  Paper.prototype.finish = function () {
+    this.release(this.roll ? 0 : this.high);
   };
 
   // A roll has no height until the ink says so.
@@ -153,10 +198,13 @@
         if (i < 0 || row >= this.height) { this.lost++; continue; }
       }
       if (i < 0) { this.lost++; continue; }
+      if (i <= this.gone) { this.jammed++; continue; }
+      if (i > this.high) this.high = i;
       p = this.page(i);
       if (this.roll) this.growTo(p, Math.ceil(row + this.radius + 2));
       this.dot(p, px, row);
     }
+    if (!this.roll) this.release(this.high - this.retain);
   };
 
   // One dot, as a disc of radius `radius` with a soft edge: a pixel the disc
