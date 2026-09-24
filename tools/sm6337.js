@@ -8,7 +8,8 @@
 //   --key ТЕСТ         hold a key through power-on (ПС ПФ ТЕСТ КР), which is how
 //                      the self-tests are started
 //   --idle N           how long the head, carriage and paper must stand still
-//                      after the last byte before the job is over      (3)
+//                      after the last byte before the job is over, or
+//                      with BUSY up before the host gives up           (3)
 //   --seconds N        the most it may run after the last byte, idle or not
 //                                                                      (3600)
 //   --out page.png     where to draw; one file a page, -1 -2 … when
@@ -116,14 +117,19 @@ p.cpu.reset();
 p.run(1.5);
 if (opt.key) p.key(opt.key, false);
 
-// The host: a byte whenever BUSY is low, looked at every 100 µs.
-let sent = 0;
-const limit = p.cpu.cycles + 600 * HZ;
-while (sent < bytes.length && p.cpu.cycles < limit) {
-  if (p.send(bytes[sent])) sent++;
+// The host: a byte whenever BUSY is low, looked at every 100 µs. BUSY stays up
+// for as long as a full buffer takes to print, which for a long job is most of
+// it, so the host only gives up on a printer that holds BUSY and does nothing.
+let sent = 0, taken = p.cpu.cycles;
+while (sent < bytes.length) {
+  if (p.send(bytes[sent])) { sent++; taken = p.cpu.cycles; }
+  else if (p.cpu.cycles - Math.max(taken, moved) > opt.idle * HZ) break;
   p.run(0.0001);
 }
-if (sent < bytes.length) console.log('gave up with %d of %d bytes sent: BUSY never fell', sent, bytes.length);
+if (sent < bytes.length) {
+  console.log('gave up with %d of %d bytes sent: BUSY stayed up with nothing moving for %d s',
+              sent, bytes.length, opt.idle);
+}
 const until = p.cpu.cycles + opt.seconds * HZ;
 while (p.cpu.cycles < until && (p.cpu.cycles - moved < opt.idle * HZ)) p.run(0.1);
 if (p.cpu.cycles >= until) console.log('stopped after %d s still moving', opt.seconds);

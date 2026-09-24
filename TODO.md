@@ -78,3 +78,5 @@
     Фг4.846.625 as a cable, against `TESTCOM7_840.agc`'s ТЕСТ 'ИНТЕРФЕЙС'
     (line 5110 skips modes 1 and 2). Its serial half wants an 8251.
 * In "Load" saves overview, wall clock is not enough - should be a date.
+* Abandon no-build rule, switch to a build system, pull in PDF and
+  anything else that's useful instead of reinventing the wheel.
