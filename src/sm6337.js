@@ -53,7 +53,9 @@
 //              D30.2 lets it through
 //   counter 0  mode 0, counts those pulses. Terminal count is IR2, where the
 //              firmware loads the next stage of the ramp or the next stretch
-//              of the line
+//              of the line. A stage loaded with N is N+1 pulses long and N
+//              steps: the pulse that loads the count does not move the
+//              carriage. Why is not known; see the OUT2 handler below
 //   counter 1  mode 3, the dot clock. IR3 is OUT1 through the inverter D7.3, so
 //              its **falling** edge, where the firmware writes the next column
 //              to $40
@@ -181,10 +183,26 @@
     this.onStrike = null; this.onCarriage = null; this.onPaper = null;
     this.onLamp = null; this.onPort = null;
 
+    // The pulse that loads a count into counter 0 is not a step. Nothing on
+    // рис. 8.1 says so — OUT2 is CLK0, and ШАГ1 is OUT2 through D26.1, D26.4
+    // and D36 with D30.2 as the enable — but the firmware plans every move on
+    // it. It crosses six spaces as one stage of 72 and the same cells
+    // backwards as a skip of 60 and a glyph of 12, and a line shorter than the
+    // one before comes back as a skip of 48 and a glyph of 12. At N+1 steps a
+    // stage the two-stage pass is a step longer than the one-stage one and the
+    // head comes home a step further left every such line: TOR's boxes printed
+    // as a ladder, and an 81-column line lost its last character. At N steps
+    // and N+1 pulses both close and every line starts in the same column. N
+    // pulses as well moves IR2 a step earlier against the dot clock, and
+    // whichever edge IR3 takes, lines lose glyphs or grow stray ones. The
+    // cause is most likely in how the ВИ53 loads a count, where the 8254 data
+    // sheet's N+1 is the only statement there is.
     this.d17.counters[2].onOut = function (level, t) {
+      var c0 = self.d17.counters[0], loading;
       if (level) return;
-      self.d17.counters[0].tick(1, t);
-      if (self.step1) self.moveCarriage(t);
+      loading = c0.armed && c0.loading;
+      c0.tick(1, t);
+      if (self.step1 && !loading) self.moveCarriage(t);
     };
     this.d17.counters[0].onOut = function (level) { self.pic.setIR(2, level); };
     this.d17.counters[1].onOut = function (level) { self.pic.setIR(3, !level); };

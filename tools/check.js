@@ -2137,6 +2137,16 @@ function sm6337Cmd(roms) {
   eq('АР2 U 0 gives it back', three('\x1bU\x01WWWW\r\n\x1bU\x00WWWW\r\nWWWW\r\n'),
      ['L->R', 'R->L', 'L->R']);
 
+  // A line shorter than the one before comes back as two stages, a skip and
+  // the glyphs, where the same cells going the other way are one. The firmware
+  // counts a stage of N as N steps, and if the carriage makes N+1 of them every
+  // line after such a pass starts a step further left: a vertical rule drawn
+  // down the page comes out as a ladder.
+  const starts = (t) => [...new Set(print(t, { seconds: 8 }).lines.map((l) => Math.round(l.lo)))];
+  eq('a short line back from a long one does not shift the next',
+     starts('X\rHello\n'.repeat(4)), [34]);
+  eq('...nor does a backspace', starts('H\x08-ello\n'.repeat(4)), [34]);
+
   // ---- quality print (РЭ §4.9) -------------------------------------------
   // "Формат точечной матрицы ... для повышенного качества - 18х23 точек", and
   // that font is the third ROM's.
