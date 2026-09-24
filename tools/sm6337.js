@@ -7,7 +7,10 @@
 //   --text 'A\r\n'     bytes to send, with \r \n \e \xHH understood
 //   --key ТЕСТ         hold a key through power-on (ПС ПФ ТЕСТ КР), which is how
 //                      the self-tests are started
-//   --seconds N        how long to let it run after the last byte     (10)
+//   --idle N           how long the head, carriage and paper must stand still
+//                      after the last byte before the job is over      (3)
+//   --seconds N        the most it may run after the last byte, idle or not
+//                                                                      (3600)
 //   --out page.png     where to draw; one file a page, -1 -2 … when
 //                      there is more than one                         (tmp/sm6337.png)
 //   --paper A4|A3|roll what is in the machine                         (A4)
@@ -35,12 +38,13 @@ const H = require('./harness');
 
 const ROOT = H.ROOT;
 const args = process.argv.slice(2);
-const opt = { seconds: 10, out: path.join(ROOT, 'tmp', 'sm6337.png') };
+const opt = { idle: 3, seconds: 3600, out: path.join(ROOT, 'tmp', 'sm6337.png') };
 let file = null;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--text') opt.text = args[++i];
   else if (a === '--key') opt.key = args[++i];
+  else if (a === '--idle') opt.idle = +args[++i];
   else if (a === '--seconds') opt.seconds = +args[++i];
   else if (a === '--out') opt.out = args[++i];
   else if (a === '--wide') opt.wide = true;
@@ -81,16 +85,22 @@ const paper = new ctx.AGAT.Paper({
 });
 p.onStrike = (n, x, y) => {
   paper.strike(n, x, y);
+  moved = p.cpu.cycles;
   const live = paper.sheets.filter(Boolean).length;
   if (live > peak) peak = live;
 };
+// When the mechanism last moved: a job is over when it has been still a while,
+// which is not when the last byte went in — the buffer can hold up to 4K of
+// work, minutes of it.
+let moved = 0;
 let dir = 0, lastX = p.x, moves = 0, feeds = 0;
 p.onCarriage = (x, t) => {
+  moved = t;
   const d = Math.sign(x - lastX);
   if (opt.trace && d !== dir) console.log(ms(t), ' carriage turns', d > 0 ? 'right' : 'left', 'at', lastX);
   dir = d; lastX = x; moves++;
 };
-p.onPaper = () => { feeds++; };
+p.onPaper = () => { feeds++; moved = p.cpu.cycles; };
 p.onLamp = (name, lit) => { if (opt.trace) console.log(ms(p.cpu.cycles), ' lamp', name, lit ? 'on' : 'off'); };
 if (opt.ports) {
   p.onPort = (rw, port, v, t) => {
@@ -114,7 +124,9 @@ while (sent < bytes.length && p.cpu.cycles < limit) {
   p.run(0.0001);
 }
 if (sent < bytes.length) console.log('gave up with %d of %d bytes sent: BUSY never fell', sent, bytes.length);
-p.run(opt.seconds);
+const until = p.cpu.cycles + opt.seconds * HZ;
+while (p.cpu.cycles < until && (p.cpu.cycles - moved < opt.idle * HZ)) p.run(0.1);
+if (p.cpu.cycles >= until) console.log('stopped after %d s still moving', opt.seconds);
 
 console.log('%d bytes sent, %d strikes, %d carriage steps, %d paper steps, carriage at %d, paper at %d, %s s',
             sent, paper.strikes, moves, feeds, p.x, p.y, (p.cpu.cycles / HZ).toFixed(1));
