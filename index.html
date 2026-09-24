@@ -99,10 +99,15 @@
   input[type=range] { width: 84px; vertical-align: middle; }
   /* The drive lamps. Red, as the drives' own LEDs are, and as nothing else on
      the page is: an accent-blue dot among these controls reads as a button. */
-  .lamps { display: flex; gap: 12px; align-items: center; }
+  /* Each lamp is a chip, its controls inside the edge with it: the space
+     between two chips is plainly nobody's, where a gap alone left a drive's
+     ⋯ as close to the next drive as to its own. */
+  .lamps { display: flex; gap: 8px; align-items: center; }
   .lamp {
     display: flex; gap: 5px; align-items: center;
     color: var(--dim); font-size: 12.5px; cursor: default;
+    background: var(--panel); border: 1px solid var(--edge);
+    border-radius: 6px; padding: 2px 3px 2px 7px;
   }
   .lamp i {
     width: 8px; height: 8px; border-radius: 50%;
@@ -148,6 +153,21 @@
     margin: 8px 0 0; min-height: 3em; max-height: 40vh; overflow: auto;
     white-space: pre-wrap; word-break: break-all;
   }
+  /* The paper as printed: the head magnified on the left, the sheet at the
+     width it has on the right. The canvases are sized by the layout and draw
+     at whatever that comes to. */
+  /* The row is four blocks — what is shown, Save, Clear, Close — spaced
+     further apart than the buttons inside one. */
+  .savegrp { display: flex; gap: 4px; align-items: center; margin: 0 10px; }
+  #paperclose { margin-left: 10px; }
+  #paperview { display: flex; gap: 8px; margin-top: 8px; height: 12vh; }
+  #paperview[hidden], #papertext[hidden] { display: none; }
+  #paperview canvas {
+    display: block; min-width: 0; height: 100%;
+    border: 1px solid var(--edge); border-radius: 5px; background: #34373d;
+  }
+  #paperhead { flex: 0 0 26%; }
+  #papersheet { flex: 1 1 auto; }
   /* The on-screen keyboard. Sized in `em` throughout so the whole board scales
      with one font-size, which is what makes it fit a phone as well as a page:
      every cap width in keyview.js is a multiple of the same unit. */
@@ -302,12 +322,13 @@
   /* Whether the readout is one row or two is the width's to decide, not the
      line's. The longest the run loop can build is an Agat-7 at 128K in
      `text 64 inv` with a «Марсианка» (w/ROM) on the card — 49 characters, 353px
-     in this face — and the lamps are 228px at their widest, so the two stop
-     fitting side by side at about 630px of window. Under 680 the line takes the
+     in this face — and the two drives' lamps are 303px, so the two stop
+     fitting side by side at about 710px of window. Under 720 the line takes the
      row below them, and both rows are then centered under a centered picture:
      the outer edges are worth holding only while there is one row between
-     them. */
-  @media (max-width: 680px) {
+     them. A printer's lamp makes them 446px, and then the longest line is cut
+     at any width; the line a program usually has is half that. */
+  @media (max-width: 720px) {
     .readout { justify-content: center; }
     #status { flex: 1 0 100%; margin-left: 0; text-align: center; }
   }
@@ -520,17 +541,35 @@
   <div id="filespanel" hidden></div>
 </div>
 
-<!-- The paper: what the printer has been sent since the capture began. The
-     machine runs on under it — watching a listing come out is what it is for —
-     and it shares the page with whatever other panel is up. -->
+<!-- The paper: what the printer has been sent since the capture began, as the
+     printer puts it on paper or as text. The machine runs on under it —
+     watching a listing come out is what it is for — and it shares the page
+     with whatever other panel is up. -->
 <div id="paper" class="panel" hidden>
   <div class="row">
     <span class="key" id="paperkey">Printer</span>
     <span class="note" id="paperfacts"></span>
-    <button id="paperbin" class="sp" title="The bytes the printer was sent, as a file">Save .bin</button>
-    <button id="papercap" title="Every change on the cable and the cycle it came on: what a printer can be run from">Save capture</button>
-    <button id="paperclear" title="Start a new capture">Clear</button>
+    <select id="papermode" class="sp" title="The paper as printed, or the bytes sent as text">
+      <option value="preview">Preview</option>
+      <option value="text">Text</option>
+    </select>
+    <select id="papersize" title="The paper in the printer; fanfold is 15×11 inches. A line longer than the sheet is wide prints on the platen">
+      <option value="A4">A4</option>
+      <option value="A3">A3</option>
+      <option value="fanfold">Fanfold</option>
+    </select>
+    <span class="savegrp">
+      <span class="note">Save:</span>
+      <button id="paperpdf" title="Every page printed, as a PDF">PDF</button>
+      <button id="paperbin" title="The bytes the printer was sent, as a .bin file">Data</button>
+      <button id="papercap" title="Every change on the cable and the cycle it came on: what a printer can be run from">Events</button>
+    </span>
+    <button id="paperclear" title="Start a new capture on a fresh sheet">Clear</button>
     <button id="paperclose">Close</button>
+  </div>
+  <div id="paperview">
+    <canvas id="paperhead" title="The print head, magnified"></canvas>
+    <canvas id="papersheet" title="The paper"></canvas>
   </div>
   <pre id="papertext"></pre>
 </div>
@@ -708,10 +747,9 @@
     </td></tr>
     <tr><td><b>Printer</b></td><td>
       Off by default; slot 3 on an Agat-9, where <code>PR#3</code> prints to
-      it, and slot 6 on an Agat-7. Nothing
-      is drawn: what the machine sends is kept, and the lamp's
-      <code>⋯</code> shows it as text and saves it — the bytes, or the capture
-      a printer can be run from.
+      it, and slot 6 on an Agat-7. The lamp's <code>⋯</code> shows the paper
+      as it prints, or what was sent as text, and saves it — as a PDF, the
+      bytes, or the capture a printer can be run from.
     </td></tr>
     <tr><td><b>Machine</b></td><td>
       The Agat-9 is 128K in 8K banks on the motherboard, plus a 128K
@@ -781,6 +819,7 @@
 <script src="src/sm6337.js"></script>
 <script src="src/paper.js"></script>
 <script src="src/pdf.js"></script>
+<script src="src/paperview.js"></script>
 <script src="src/keyboard.js"></script>
 <script src="src/keyview.js"></script>
 <script src="src/info.js"></script>
@@ -1118,6 +1157,7 @@
     ramSize: Number(ramSel.value),
     monitor: monitorSel.value,
     cards: menuCards(),
+    paperSize: AGAT.Paper.SHEETS[getPref('paper')] ? getPref('paper') : 'A4',
     // Not while a replay is running: the doors are shut, so a key pressed at it
     // reaches nothing — and a lit cap now means the take pressed it.
     onKey: function (v, info) { if (kbView && !app.player) kbView.light(info, v, true); },
@@ -2480,10 +2520,13 @@
   // ---- the printer ------------------------------------------------------------
   //
   // A lamp after the drives', lit while bytes are going out, with how many have
-  // gone beside it; and under its ⋯ the paper — AGAT.Printer.text's reading of
-  // the capture — with the two ways of taking it away. The capture is the
+  // gone beside it; and under its ⋯ the paper. A printer that runs — a СМ6337
+  // with its firmware — is drawn as it prints, head and sheet, by
+  // AGAT.PaperView; the text is AGAT.Printer.text's reading of the capture, and
+  // the only view of a cable with nothing on the end of it. The capture is the
   // cable's and runs from when the machine was built, a state restored or Clear
-  // pressed, whichever came last.
+  // pressed, whichever came last; the paper is the printer's and outlasts all
+  // but Clear.
   var prnLampEl = document.getElementById('prnlamp');
   var prnNameEl = document.getElementById('prnname');
   var prnCountEl = document.getElementById('prncount');
@@ -2491,25 +2534,65 @@
   var paperEl = document.getElementById('paper');
   var paperFactsEl = document.getElementById('paperfacts');
   var paperTextEl = document.getElementById('papertext');
+  var paperViewEl = document.getElementById('paperview');
+  var paperModeEl = document.getElementById('papermode');
+  var paperSizeEl = document.getElementById('papersize');
+  var paperPdfEl = document.getElementById('paperpdf');
   var PAPER_TAIL = 16000;                // characters of it kept on the page
-  var paperShown = -1, paperAt = 0;
+  var paperShown = -1, paperAt = 0, paperFrame = 0;
+  var paperView = new AGAT.PaperView(document.getElementById('paperhead'),
+                                     document.getElementById('papersheet'));
+  paperModeEl.value = getPref('papermode') === 'text' ? 'text' : 'preview';
+  paperSizeEl.value = app.paperSize;
+
+  // The cable with a printer on it, when there is one to draw.
+  function paperCable() {
+    var card = app.printerCard();
+    return card && card.cable.printer ? card.cable : null;
+  }
+
+  function previewing() {
+    return !!paperCable() && paperModeEl.value === 'preview';
+  }
+
+  // Once an animation frame while the drawing is up, and not otherwise.
+  function paperTick() {
+    var cable = paperCable();
+    paperFrame = 0;
+    if (paperEl.hidden || !previewing() || !cable) return;
+    paperView.draw(cable);
+    paperFrame = requestAnimationFrame(paperTick);
+  }
 
   // The text is worked out of the whole capture, so it is redrawn when the
   // count has moved and at most twice a second — a screen dump is a hundred
-  // thousand bytes arriving as fast as the ROM can strobe them.
+  // thousand bytes arriving as fast as the ROM can strobe them. Only while it
+  // is the view.
   function showPaper(p, force) {
-    var now = Date.now();
+    var now = Date.now(), cable = paperCable(), text, pinned;
+    var drawn = previewing();
+    paperModeEl.hidden = !cable;
+    paperSizeEl.hidden = !cable;
+    paperPdfEl.hidden = !cable;
+    paperViewEl.hidden = !drawn;
+    paperTextEl.hidden = drawn;
+    // What is in the printer, which a container can change under the menu.
+    if (cable && paperSizeEl.value !== cable.paper.size) paperSizeEl.value = cable.paper.size;
+    if (drawn && !paperFrame) paperFrame = requestAnimationFrame(paperTick);
     if (!force && (p.count === paperShown || now - paperAt < 500)) return;
-    var text = p.count ? AGAT.Printer.text(app.printerCard().capture()) : '';
     paperShown = p.count;
     paperAt = now;
     document.getElementById('paperkey').textContent = p.name;
     paperFactsEl.textContent = p.count
       ? p.count + ' byte' + (p.count === 1 ? '' : 's') : 'nothing sent';
+    paperFactsEl.title = cable && cable.paper.lost
+      ? cable.paper.lost + ' dots landed off the sheet' : '';
+    if (drawn) return;
+    text = p.count ? AGAT.Printer.text(app.printerCard().capture()) : '';
     // Pinned to the end while it was at the end, as a terminal is: a reader
     // who has scrolled back is reading.
-    var pinned = paperTextEl.scrollTop + paperTextEl.clientHeight >=
-                 paperTextEl.scrollHeight - 4;
+    pinned = paperTextEl.scrollTop + paperTextEl.clientHeight >=
+             paperTextEl.scrollHeight - 4;
     paperTextEl.textContent = text.length > PAPER_TAIL
       ? '…' + text.slice(-PAPER_TAIL) : text;
     if (pinned) paperTextEl.scrollTop = paperTextEl.scrollHeight;
@@ -2521,9 +2604,16 @@
     prnOpenEl.setAttribute('aria-expanded', 'false');
   }
 
+  // Fitting a printer opens its paper — from a container, the address or the
+  // gear menu alike: a machine was given a printer to print with. Once, when
+  // the printer arrives; closed after that is closed.
+  var hadPrinter = false;
+
   function syncPrinter() {
     var p = app.printerLamp();
     if (prnLampEl.hidden !== !p) prnLampEl.hidden = !p;
+    if (p && !hadPrinter) openPaper();
+    hadPrinter = !!p;
     if (!p) { closePaper(); return; }
     var cls = 'lamp' + (app.running && p.lamp ? ' busy' : '');
     var count = p.count ? String(p.count) : '';
@@ -2538,17 +2628,29 @@
     if (!paperEl.hidden) showPaper(p, false);
   }
 
-  prnOpenEl.addEventListener('click', function () {
-    if (!paperEl.hidden) { closePaper(); syncPrinter(); return; }
-    if (!app.printerLamp()) return;
+  function openPaper() {
+    if (!paperEl.hidden || !app.printerLamp()) return;
     paperEl.hidden = false;
     prnOpenEl.setAttribute('aria-expanded', 'true');
     showPaper(app.printerLamp(), true);
+  }
+
+  prnOpenEl.addEventListener('click', function () {
+    if (!paperEl.hidden) { closePaper(); syncPrinter(); return; }
+    openPaper();
     syncPrinter();
   });
   document.getElementById('paperclose').addEventListener('click', function () {
     closePaper();
     syncPrinter();
+  });
+  paperModeEl.addEventListener('change', function () {
+    setPref('papermode', paperModeEl.value === 'text' ? 'text' : '');
+    if (app.printerLamp()) showPaper(app.printerLamp(), true);
+  });
+  paperSizeEl.addEventListener('change', function () {
+    app.setPaper(paperSizeEl.value);
+    setPref('paper', paperSizeEl.value === 'A4' ? '' : paperSizeEl.value);
   });
 
   // Out of the page, which for bytes is a download. octet-stream for the JSON
@@ -2567,6 +2669,13 @@
     return (app.agcName().replace(/\.agc$/, '') || 'agat') + tail;
   }
 
+  paperPdfEl.addEventListener('click', function () {
+    var cable = paperCable();
+    if (!cable) return;
+    cable.document().then(function (bytes) {
+      handOver(paperName('-printed.pdf'), [bytes]);
+    }).catch(function (e) { say('no PDF: ' + e.message, true); });
+  });
   document.getElementById('paperbin').addEventListener('click', function () {
     var card = app.printerCard();
     if (card) handOver(paperName('-printed.bin'), [AGAT.Printer.bytes(card.capture())]);
@@ -2578,7 +2687,8 @@
   document.getElementById('paperclear').addEventListener('click', function () {
     var card = app.printerCard();
     if (!card) return;
-    card.cable.clear();
+    if (card.cable.tearOff) card.cable.tearOff();
+    else card.cable.clear();
     showPaper(app.printerLamp(), true);
     syncPrinter();
   });

@@ -211,6 +211,14 @@
   SM6337.HZ = HZ;
   SM6337.KEYS = KEYS;
 
+  // Whether a ROM bundle has the firmware in it.
+  SM6337.hasRoms = function (roms) {
+    for (var i = 27; i <= 29; i++) {
+      if (!roms || !roms['sm6337d' + i] || roms['sm6337d' + i].length !== 0x2000) return false;
+    }
+    return true;
+  };
+
   SM6337.prototype.reset = function () {
     this.pic = new AGAT.I8259();
     this.strobed = false;
@@ -269,11 +277,24 @@
   // not said. False, and nothing taken, while the last one has not been read.
   SM6337.prototype.send = function (v, width) {
     if (this.strobed) return false;
-    this.latch = v & 0xff;
-    this.strobed = true;
+    this.strobe(true, v);
     this.strobeEnd = this.cpu.cycles + (width || 4);
-    this.pic.setIR(5, true);
     return true;
+  };
+
+  // /STROBE as a level, for a host that holds it as long as it likes: going low
+  // latches `v` into D4 and sets D5.1, going high ends the pulse the IR5
+  // handler waits out. A byte strobed over one not yet read overwrites it, as
+  // D4 would, and raises no second IR5 — the line is already up.
+  SM6337.prototype.strobe = function (low, v) {
+    if (low) {
+      this.latch = v & 0xff;
+      this.strobed = true;
+      this.strobeEnd = Infinity;
+      this.pic.setIR(5, true);
+    } else if (this.strobeEnd > this.cpu.cycles) {
+      this.strobeEnd = this.cpu.cycles;
+    }
   };
 
   // ---- the bus --------------------------------------------------------------
@@ -367,5 +388,188 @@
     this.cpu.run(Math.round(seconds * HZ));
   };
 
+  // Run until the printer's own clock reads `t`.
+  SM6337.prototype.runTo = function (t) {
+    if (t > this.cpu.cycles) this.cpu.run(t - this.cpu.cycles);
+  };
+
+  // ---- on the end of an Agat's cable --------------------------------------
+  //
+  // The printer card's cable with this printer on it, which is what
+  // `printer-sm6337` fits when the bundle has the firmware. It is the capture
+  // cable of src/printer.js — every line change is still written down, and
+  // Save: Data is still the bytes — with BUSY answered by the firmware instead
+  // of by a setting, and whatever the needles strike landing on `paper`.
+  //
+  // It is always the wide machine, the A3 jumper fitted. What is in it is
+  // `paper`'s business: an A4 sheet in the wide machine takes a long line's
+  // tail on the platen, as the real one would, and `paper.lost` counts it.
+  //
+  // ---- one clock ----------------------------------------------------------
+  //
+  // The Agat's cycles are the time base. The printer is run up to the Agat's
+  // `now`, at 2 MHz against CPU_HZ, before anything the card does reaches it
+  // and before anything it answers is read, so it is never ahead of the
+  // machine and never behind anything the machine can see. Between those,
+  // `sync` is the frame loop's, to keep the head moving while the program is
+  // busy with something else; whether it is called changes when a strike is
+  // reported and nothing else.
+  //
+  // `base` is where the two clocks were lined up: at the first call, and again
+  // after the machine's clock has jumped — a snapshot restored, the cable moved
+  // into a rebuilt machine. The printer is a machine on the table and is not
+  // rewound with the one it is plugged into.
+  //
+  // ---- the lines ----------------------------------------------------------
+  //
+  // /STROBE falling is a byte exactly when the capture counts one
+  // (Printer.takes): these cables carry no INIT, so what a real СМ6337 made of
+  // RESET dropping the strobe line is not known, and a byte the capture does
+  // not have is a byte Save: Data would not have either. The rise ends the
+  // pulse. Complemented data is put back, as Printer.bytes does: the jumper
+  // says the printer's inputs invert.
+  //
+  // The firmware's BUSY is D5.1, set by the strobe and cleared when the IR5
+  // handler reads the latch; a full buffer holds it by not reading.
+  //
+  // ---- the paper ----------------------------------------------------------
+  //
+  // Pages that are finished go to `pdf` compressed and let go of, as the CLI
+  // does it; `document()` is those and the pages still on the paper, as a
+  // file, without disturbing either. `fired` is every strike since the last
+  // `drain()`, for whoever draws the head.
+  var MAX_FIRED = 20000;
+
+  function Cable(roms, opts) {
+    var self = this;
+    opts = opts || {};
+    AGAT.Printer.Capture.call(this, opts);
+    this.dpi = opts.dpi || 180;
+    this.printer = new SM6337(roms, { wide: true });
+    this.printer.cpu.reset();
+    this.ratio = HZ / AGAT.CPU_HZ;
+    this.base = null;
+    this.fired = [];
+    this.overflow = false;
+    this.printer.onStrike = function (n, x, y) {
+      self.paper.strike(n, x, y);
+      if (self.fired.length >= MAX_FIRED) { self.fired.length = 0; self.overflow = true; }
+      self.fired.push(n, x, y);
+    };
+    this.paper = null;
+    this.pdf = null;
+    this.chain = null;
+    this.load(opts.paper || 'A4', false);
+  }
+
+  if (AGAT.Printer) Cable.prototype = Object.create(AGAT.Printer.Capture.prototype);
+  Cable.prototype.constructor = Cable;
+
+  Cable.prototype.sync = function (now) {
+    var b = this.base, p = this.printer;
+    if (!b || now < b[0]) b = this.base = [now, p.cpu.cycles];
+    p.runTo(b[1] + Math.floor((now - b[0]) * this.ratio));
+  };
+
+  Cable.prototype.control = function (v, now) {
+    var was = this.ctl, p = this.printer;
+    this.sync(now);
+    if (v === was) return;
+    AGAT.Printer.Capture.prototype.control.call(this, v, now);
+    if (AGAT.Printer.takes(was, v)) {
+      p.strobe(true, this.dat ^ (this.jumpers & 0x10 ? 0xff : 0));
+    } else if (!(was & 0x80) && (v & 0x80)) {
+      p.strobe(false);
+    }
+  };
+
+  Cable.prototype.data = function (v, now) {
+    this.sync(now);
+    AGAT.Printer.Capture.prototype.data.call(this, v, now);
+  };
+
+  Cable.prototype.reset = function (now) {
+    this.sync(now);
+    AGAT.Printer.Capture.prototype.reset.call(this, now);
+  };
+
+  // Bit 7 is BUSY, bit 6 the jumper that turns it over; `ready` false is the
+  // printer switched off, as it is on the capture cable.
+  Cable.prototype.status = function (now) {
+    var busy;
+    this.sync(now);
+    busy = !this.ready || this.printer.busy();
+    if (this.jumpers & 0x40) busy = !busy;
+    return this.jumpers | (busy ? 0x80 : 0);
+  };
+
+  Cable.prototype.loadState = function (s) {
+    AGAT.Printer.Capture.prototype.loadState.call(this, s);
+    this.base = null;
+  };
+
+  // Into a machine that is not the one the clock was lined up against, and
+  // starting a new capture there, as a restored machine does.
+  Cable.prototype.replug = function () {
+    this.base = null;
+    this.clear();
+  };
+
+  // A fresh sheet of `size`, loaded with its top edge at the head, as the
+  // first one is at power-on. `keep` sends what was printed on the old paper
+  // to the PDF first; without it the stack is torn off and thrown away.
+  //
+  // The firmware is not told. Its form feed counts from where it has always
+  // counted, so on a sheet loaded partway down a form the next page break is
+  // not at the sheet's foot — on a real machine, the operator lining up the
+  // top of form by hand.
+  Cable.prototype.load = function (size, keep) {
+    var self = this, old = this.paper;
+    var pdf;
+    if (old && keep) old.finish();
+    if (!keep || !this.pdf) {
+      this.pdf = new AGAT.Pdf({ dpi: this.dpi });
+      this.chain = Promise.resolve();
+    }
+    pdf = this.pdf;
+    this.paper = new AGAT.Paper({
+      size: size, dpi: this.dpi, top: this.printer.y,
+      onPage: function (i, page) {
+        self.chain = self.chain.then(function () { return pdf.add(page); });
+      }
+    });
+    this.fired.length = 0;
+    this.overflow = true;
+  };
+
+  // A new capture and a clean sheet: Clear, from the page.
+  Cable.prototype.tearOff = function () {
+    this.clear();
+    if (this.paper) this.load(this.paper.size, false);
+  };
+
+  // Every page printed, as PDF bytes, through a promise. The pages still on
+  // the paper are copied rather than handed over, so printing goes on.
+  Cable.prototype.document = function () {
+    var self = this;
+    return this.chain.then(function () {
+      var doc = self.pdf.fork(), paper = self.paper, next = Promise.resolve(), i;
+      function add(page) { next = next.then(function () { return doc.add(page, true); }); }
+      for (i = paper.gone + 1; i <= paper.high; i++) add(paper.page(i));
+      return next.then(function () { return doc.finish(); });
+    });
+  };
+
+  // The strikes since the last call, as a flat list of needles, x, y; and
+  // whether some were dropped, in which case the whole of the paper wants
+  // drawing again.
+  Cable.prototype.drain = function () {
+    var out = { strikes: this.fired, all: this.overflow };
+    this.fired = [];
+    this.overflow = false;
+    return out;
+  };
+
+  SM6337.Cable = Cable;
   AGAT.SM6337 = SM6337;
 })(typeof globalThis !== 'undefined' && (globalThis.AGAT = globalThis.AGAT || {}));

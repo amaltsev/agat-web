@@ -613,7 +613,7 @@ byte at `$C0D0`, strobes `$40` then `$C0` at `$C0D1`, resets with `$90`, polls
 else**, which on the stock Agat-7 is the 840K controller, so its container
 moves the card there.
 
-What it sends is worth knowing before a СМ6337 is built. Its printer menu
+What it sends a СМ6337 matters. Its printer menu
 offers СМ 6337, CPA / D100, CPF H-80, EPSON FX-85, FX/LX 800 and FX-1050, and to
 the СМ 6337 it speaks **Epson's ESC/P**: `ESC R`, `ESC x` for quality, `ESC U`,
 `ESC l` for the left margin, `ESC A` for the line spacing — and then the text,

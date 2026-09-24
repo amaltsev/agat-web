@@ -108,9 +108,10 @@ Load order matters only in that a module's dependencies must already be on
 | `cpu8080.js` | Intel 8080, the КР580ВМ80А. T-state counts, and an interrupt acknowledge that fetches from whoever asked. Passes TST8080, 8080PRE, CPUTEST and 8080EXM. |
 | `i8253.js` | КР580ВИ53 timer, modes 0, 2 and 3. Counters are wired by their owner and jump from edge to edge. |
 | `i8259.js` | КР580ВН59 interrupt controller, one chip, fully nested, CALL vectors. |
-| `sm6337.js` | the СМ6337 printer: the control board around its own firmware, and the mechanism as steps and strikes. [SM6337.md](SM6337.md) |
+| `sm6337.js` | the СМ6337 printer: the control board around its own firmware, the mechanism as steps and strikes, and the cable that puts it on the printer card, run on the Agat's clock. [SM6337.md](SM6337.md) |
 | `paper.js` | what the needles land on: sheets or a roll, where one page ends, and the ink adding up so an overstrike shows. |
-| `pdf.js` | the printed pages as one PDF, a deflated grey image to a sheet, written as they finish. |
+| `pdf.js` | the printed pages as one PDF, a deflated grey image to a sheet, kept as they finish; the file can be written again at any point. |
+| `paperview.js` | the paper panel's two canvases: the head magnified, the sheet at the width of its view. |
 | `keyboard.js` | browser `code` → scancode → Agat keymap, and the same table read backwards |
 | `keyview.js` | the on-screen keyboard: three boards over that one table, and the container's controls as a card |
 | `info.js` | the card under the controls: what the container says it is |
@@ -1357,7 +1358,8 @@ node tools/check.js urlkeys         # the page's address, around the whole loop
 node tools/check.js dosui           # the file manager, over a stub document
 node tools/check.js dosnew          # a disk formatted here, given to a real DOS
 node tools/check.js printer         # the factory's ТЕСТ 'ПЕЧАТЬ' through the
-                                    # printer card, and what reached the cable
+                                    # printer card, what reached the cable, and
+                                    # what a СМ6337 on it put on the paper
 node tools/painters.js              # each video mode from a synthetic pattern
 
 node tools/check.js boot   <image>  # boot and report where it got to

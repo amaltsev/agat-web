@@ -257,7 +257,9 @@
       else if (was && out[n].card === was.card && was.drives) {
         out[n].drives = was.drives;
       }
-      // What is on the end of a printer card's cable; see printer.js.
+      // What is on the end of a printer card's cable; see printer.js. The
+      // paper is the sheet loaded into the printer there.
+      if (o.paper) out[n].paper = o.paper;
       if (o.jumpers !== undefined) out[n].jumpers = o.jumpers;
       if (o.busy !== undefined) out[n].busy = o.busy;
       if (o.ready !== undefined) out[n].ready = o.ready;
@@ -335,6 +337,7 @@
       // means on its own, and a `drives` on every entry would be noise in
       // every container and every address.
       if (o.drives > 1) out[Machine.classOf(o.card)].drives = o.drives;
+      if (o.paper) out[Machine.classOf(o.card)].paper = o.paper;
     }
     return out;
   };
@@ -370,6 +373,7 @@
       }
       out[n] = e ? { card: e.card, ram: e.ram || 0 } : null;
       if (e && e.drives > 1) out[n].drives = e.drives;
+      if (e && e.paper) out[n].paper = e.paper;
       any = true;
     }
     return any ? out : null;
@@ -456,10 +460,15 @@
         default:
           var kind = AGAT.Printer ? AGAT.Printer.kindOf(spec.card) : null;
           if (kind) {
+            var wiring = {
+              jumpers: spec.jumpers === undefined ? kind.jumpers : spec.jumpers,
+              busy: spec.busy, ready: spec.ready, paper: spec.paper,
+            };
+            var Far = kind.printer && AGAT[kind.printer];
             card = new AGAT.Printer({
               rom: roms.mouse, model: this.model, name: kind.name,
-              jumpers: spec.jumpers === undefined ? kind.jumpers : spec.jumpers,
-              busy: spec.busy, ready: spec.ready,
+              cable: Far && Far.Cable && Far.hasRoms(roms) ? new Far.Cable(roms, wiring) : null,
+              jumpers: wiring.jumpers, busy: wiring.busy, ready: wiring.ready,
             });
           }
           break;

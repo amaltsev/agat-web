@@ -500,6 +500,18 @@ function eq(what, got, want) {
   eq('a container may name it, and not the bare card',
      [!!A.agc.CARDS['printer-sm6337'], !!A.agc.CARDS.printer], [true, false]);
 
+  // The paper in its tray rides on the printer's entry, from the file to the
+  // slot map a machine is fitted from, and back out through a save.
+  eq('a container\'s paper is the sheets the printer takes, less the roll',
+     Object.keys(A.agc.PAPER).sort(),
+     Object.keys(A.Paper.SHEETS).filter((k) => k !== 'roll').sort());
+  {
+    const cards = A.Machine.cardsOf(7, A.agc.scaleSlots({ 5: { card: 'printer-sm6337', ram: 0, paper: 'A3' } }));
+    eq('...carried as a card', cards.printer, { card: 'printer-sm6337', ram: 0, slot: 5, paper: 'A3' });
+    eq('...and fitted with it', A.Machine.resolveSlots(7, A.Machine.slotsFor(7, cards, 7))[5],
+       { card: 'printer-sm6337', paper: 'A3' });
+  }
+
   // The lamp: lit for a quarter of a second of machine time after a byte, and
   // a count that is the capture's.
   const lit = new A.Printer({});
@@ -1870,6 +1882,14 @@ async function agcTests() {
       c.keys.KeyW, c.media.length, c.media[0].name],
      ['ИГРА', 'Кто-то', 'circa 1985', 'http://x/y', 'n', 7, 64,
       { code: '^', hint: 'Shoot right' }, 1, 'x.dsk']);
+  {
+    const src = JSON.stringify({ agc: 1, machine: { model: 7, slots: {
+      5: { card: 'printer-sm6337', paper: 'A3' }, 1: { card: 'printer-sm6337', paper: 'B5' },
+      4: { card: 'xram', paper: 'A3' } } }, media: [] });
+    const got = (await A.agc.parse(Buffer.from(src, 'utf8'), 'p.agc')).machine.slots;
+    eq('a printer\'s entry keeps its paper; another card\'s, or a sheet nobody has, does not',
+       [got[5].paper, got[1].paper, got[4].paper], ['A3', undefined, undefined]);
+  }
   // A hint is shown and `notes` is not, so a container carrying both has to
   // come back carrying both: the fields say the same kind of thing to two
   // different readers.
@@ -4005,8 +4025,9 @@ async function dosTests() {
 {
   const text = (b) => Buffer.from(b).toString('latin1');
   const pdf = new A.Pdf({ dpi: 180 });
-  pdf.wrote(360, 540, new ctx.Uint8Array([1, 2, 3]));
-  pdf.wrote(360, 540, new ctx.Uint8Array([4, 5]));
+  pdf.image(360, 540, new ctx.Uint8Array([1, 2, 3]));
+  const early = pdf.fork();
+  pdf.image(360, 540, new ctx.Uint8Array([4, 5]));
   const out = text(pdf.finish());
 
   eq('it says what it is', out.slice(0, 8), '%PDF-1.4');
@@ -4028,4 +4049,7 @@ async function dosTests() {
     }).filter(Boolean);
     eq('and the cross-reference table points at all eight', bad, []);
   }
+  eq('finishing is not the end of it: the same file again', text(pdf.finish()), out);
+  eq('a fork holds the pages it was made with and no later ones',
+     [/\/Count 1 /.test(text(early.finish())), pdf.pages], [true, 2]);
 }

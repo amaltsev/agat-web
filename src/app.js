@@ -71,6 +71,9 @@
     // code and the monitor decides what color that is, so software drawn for
     // one monitor looks wrong on another.
     this.monitor = AGAT.MONITORS[opts.monitor] ? opts.monitor : AGAT.MONITOR_DEFAULT;
+    // What is loaded into a printer that has paper: a sheet size, as
+    // AGAT.Paper names them. The page's, not the machine's; see setPaper.
+    this.paperSize = opts.paperSize || 'A4';
     // The media kind of the drive booted last, so Boot starts that one
     // again. A kind and not a slot: switching models moves the 140K drive
     // from slot 3 to slot 6, and the disk moves with it.
@@ -238,6 +241,38 @@
     return null;
   };
 
+  // A printer is on the table and not in the machine: a machine rebuilt with
+  // the same printer on its cable gets the one that was there — its paper,
+  // what is in its buffer, where its head is — wired the way the new slot map
+  // says. The capture starts over, as it does for any new machine.
+  //
+  // The paper is the slot map's where it names one — a container saying what
+  // its program was laid out for — and otherwise this browser's last choice
+  // for a printer just switched on, or whatever a carried-over one has in it.
+  App.prototype.keepPrinter = function (was) {
+    var now = this.printerCard(), c, spec;
+    if (!now || !now.cable.printer) return;
+    spec = (this.slots && this.slots[now.slot]) || {};
+    c = was && was.cable.printer && was.name === now.name ? was.cable : null;
+    if (c) {
+      c.jumpers = now.cable.jumpers;
+      c.busy = now.cable.busy;
+      c.ready = now.cable.ready;
+      c.replug();
+      now.cable = c;
+      if (spec.paper && c.paper.size !== spec.paper) c.load(spec.paper, true);
+    } else if (!spec.paper && now.cable.paper.size !== this.paperSize) {
+      now.cable.load(this.paperSize, false);
+    }
+  };
+
+  // A new sheet of `size` into the printer, what was printed so far kept.
+  App.prototype.setPaper = function (size) {
+    var c = this.printerCard();
+    this.paperSize = size;
+    if (c && c.cable.load && c.cable.paper.size !== size) c.cable.load(size, true);
+  };
+
   App.prototype.printerLamp = function () {
     var c = this.printerCard();
     if (!c) return null;
@@ -326,6 +361,7 @@
       at = this.mountedAt(this.disks[i]);
       if (at) keep.push({ entry: this.disks[i], drv: at.drv });
     }
+    var printer = this.printerCard();
     this.slots = AGAT.Machine.resolveSlots(this.model, this.cardSlots());
     this.machine = new AGAT.Machine({
       model: this.model,
@@ -333,6 +369,7 @@
       sysmon: this.model === 7 ? this.roms.monitor7 : this.roms.monitor9,
     });
     this.machine.fit(this.slots, this.roms);
+    this.keepPrinter(printer);
     this.video = new AGAT.Video(
       this.model === 7 ? this.roms.font7 : this.roms.font9,
       AGAT.monitorPalette(this.monitor),
@@ -955,7 +992,7 @@
   // a container for a stock Agat-7 should not have to spell one out.
   App.prototype.slotDiff = function () {
     var base = AGAT.Machine.resolveSlots(this.model, null);
-    var out = {}, any = false, n, mine, theirs;
+    var out = {}, any = false, n, mine, theirs, card, paper;
     for (n in base) {
       if (!this.slots[n]) { out[n] = null; any = true; }
     }
@@ -972,6 +1009,12 @@
       // A second drive is the container's to ask for and nothing on the page
       // fits one, so this is the only way it survives a save.
       if (mine.drives > 1) out[n].drives = mine.drives;
+      // The paper in the printer as it stands, which is how a container gets
+      // one: load the program, pick the sheet, save. A4 is what a printer
+      // with nothing said is given, and is left unsaid.
+      card = this.machine && this.machine.cards[n];
+      paper = card && card.cable && card.cable.paper;
+      if (paper && paper.size !== 'A4') out[n].paper = paper.size;
       any = true;
     }
     return any ? out : null;
@@ -1647,6 +1690,10 @@
     var target = from + Math.round(dt * 0.001 * CPU_HZ);
     this.runTo(target);
     this.speaker.play(m.speakerEdges, from, cpu.cycles);
+    // A printer runs on while the program does something else, and the head
+    // is drawn from where it is now.
+    var prn = this.printerCard();
+    if (prn && prn.cable.sync) prn.cable.sync(cpu.cycles);
 
     this.video.render(m);
     this.resize();

@@ -102,8 +102,12 @@
   // (agatcomp.ru, Hardware/Printers.shtml, the table of cables): $04, which is
   // also what agat-emulator presents. They carry data, strobe, BUSY and
   // ground, and no INIT.
+  //
+  // `printer` names the machine on the other end, when there is one to run:
+  // src/sm6337.js's cable, which needs the firmware in the ROM bundle. Without
+  // it the cable is the capture alone, with the same jumpers.
   var KINDS = {
-    sm6337: { name: 'СМ6337', jumpers: 0x04 }
+    sm6337: { name: 'СМ6337', jumpers: 0x04, printer: 'SM6337' }
   };
 
   // The kind a card name asks for: null for a name that is not a printer's,
@@ -429,6 +433,7 @@
   Printer.KINDS = KINDS;
   Printer.kindOf = kindOf;
   Printer.Capture = Capture;
+  Printer.takes = takes;
   Printer.bytes = bytes;
   Printer.text = text;
   AGAT.Printer = Printer;

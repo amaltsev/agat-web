@@ -71,10 +71,13 @@
 (function (AGAT) {
   'use strict';
 
-  // Sheets, in inches. A roll is as wide as A3 and has no end.
+  // Sheets, in inches. A roll is as wide as A3 and has no end. Fanfold is the
+  // wide continuous stationery, 14 7/8" by 11" between perforations, 66 lines
+  // deep at the default spacing — the form АР2 C 66 asks for.
   var SHEETS = {
     A4: { w: 8.27, h: 11.69 },
     A3: { w: 11.69, h: 16.54 },
+    fanfold: { w: 14.875, h: 11 },
     roll: { w: 11.69, h: 0 }
   };
 
@@ -116,7 +119,8 @@
     this.high = -1;           // the furthest page anything has landed on
     this.strikes = 0;
     this.dots = 0;
-    this.lost = 0;            // needles that came down off the paper
+    this.lost = 0;            // needles that came down off the paper, on
+                              // any side of it
     this.jammed = 0;          // ...and came down on a page already handed over
   }
 
@@ -189,6 +193,7 @@
     this.strikes++;
     for (k = 0; k < 9; k++) {
       if (!(needles & (1 << k))) continue;
+      if (px < -this.radius || px >= this.width + this.radius) { this.lost++; continue; }
       py = base + k * this.dpi / NEEDLE;
       if (this.roll) {
         i = 0; row = py;

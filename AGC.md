@@ -151,6 +151,7 @@ puts there; `null` empties it.
 | `card` | `"psrom"` (Agat-7 ЭмПЗУ), `"xram"` (Agat-7 ОЗУ expansion), `"xram9"` (Agat-9 ОЗУ expansion), `"fdd140"`, `"fdd840"`, `"mouse-nippel"`, `"mouse-mars"`, `"mouse-mars-rom"`, `"mouse-mm8031"`, `"printer-sm6337"` |
 | `ram` | **kilobytes**, for the memory cards: `16`, `32`, `48`, `64` or `128` |
 | `drives` | `2` for a second drive on a controller's cable. Both controllers select between two; a machine was as good as always fitted with one, which is what a slot that says nothing gets. |
+| `paper` | for a printer, the sheet loaded into it: `"A4"`, `"A3"` or `"fanfold"` (15×11″). Absent is whatever the viewer last chose, A4 at first. |
 
 `card` is required: an entry that gives only a size names no card, and is
 ignored.
@@ -169,7 +170,10 @@ and slot 4 on an Agat-9, which is what each model leaves free.
 that prints. The page puts it in slot 3 on an Agat-9 and slot 6 on an Agat-7; a
 program that drives the card itself may look in one slot only, and the
 container says which — `examples/word-master.agc` puts it in 5, in place of the
-stock 840K controller. What is printed is not kept in the container. A printer and a parallel mouse in one machine is a machine in
+stock 840K controller. `paper` is what the program's output was laid out for;
+saving from the emulator writes the paper in the printer, and leaves A4
+unsaid. A machine with a printer opens with the paper shown. What is printed is
+not kept in the container. A printer and a parallel mouse in one machine is a machine in
 which one program or another takes the printer card for its mouse — see
 [HARDWARE.md](HARDWARE.md#the-printer-card).
 

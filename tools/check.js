@@ -871,23 +871,24 @@ async function agcuiCmd() {
     rows[6] = { slot: 6, card: 'fdd840', ram: '', drives: true };
     rows[2] = { slot: 2, card: 'none', ram: '', drives: false };
     rows[4] = { slot: 4, card: 'xram', ram: '64', drives: false };
-    eq('a card, a size, a second drive and an empty slot',
-       slotOverrides(rows),
-       { 2: null, 4: { card: 'xram', ram: 64 }, 6: { card: 'fdd840', ram: 0, drives: 2 } });
+    rows[5] = { slot: 5, card: 'printer-sm6337', ram: '', drives: false, paper: 'A3' };
+    const SLOTS = { 2: null, 4: { card: 'xram', ram: 64 }, 5: { card: 'printer-sm6337', ram: 0, paper: 'A3' },
+                    6: { card: 'fdd840', ram: 0, drives: 2 } };
+    eq('a card, a size, a second drive, a printer\'s paper and an empty slot',
+       slotOverrides(rows), SLOTS);
 
     // What the page writes has to be what the reader keeps: `parseSlots` drops
     // an entry it does not understand, and it does so silently.
     const d = blankDoc('game.dsk', new ctx.Uint8Array(143360));
     d.machine.slots = slotOverrides(rows);
     const { back } = await roundTrip(d);
-    eq('and the reader keeps every one of them', back.machine.slots,
-       { 2: null, 4: { card: 'xram', ram: 64 }, 6: { card: 'fdd840', ram: 0, drives: 2 } });
+    eq('and the reader keeps every one of them', back.machine.slots, SLOTS);
 
     // The controller moved to slot 6 is the machine's only one, which is the
     // rule `resolveSlots` carries and the panel prints against.
     const fitted = A.Machine.resolveSlots(7, A.agc.scaleSlots(back.machine.slots));
     eq('a card named in a slot is that card moved, not a second one',
-       Object.keys(fitted).sort(), ['3', '4', '6']);
+       Object.keys(fitted).sort(), ['3', '4', '5', '6']);
   }
 
   // ---- the key rows ---------------------------------------------------------
@@ -2332,6 +2333,99 @@ async function printerCmd(roms) {
   type('X');
   run(5e6);
   eq('a key abandons the wait with INIT', writes().indexOf(0x90) >= 0, true);
+
+  // ---- the СМ6337 itself on the cable ------------------------------------
+  //
+  // The same test, with the printer's own firmware answering BUSY and the
+  // needles landing on a sheet. The bytes have to be the golden ones — the
+  // cable is still a capture — and what reaches the paper has to be the five
+  // lines the test prints, and nothing off the edge of an A4 sheet.
+  {
+    const m2 = H.makeMachine(ctx, roms, { model: 9, slots: { [SLOT]: { card: 'printer-sm6337' } } });
+    const card2 = m2.cards[SLOT], cable2 = card2.cable;
+    eq('a СМ6337 in the bundle is a СМ6337 on the cable', !!cable2.printer, true);
+    const at = H.insert(m2, A.mount(await H.sniffFile(ctx,
+      path.join(H.ROOT, 'examples/TESTKOM9_840.agc'))), 0);
+    m2.reset();
+    m2.bootSlot(at);
+    const d = drive(m2);
+    const out = () => A.Printer.bytes(card2.capture());
+    if (d.until('the mode menu', () => /ДОП\. ОЗУ/.test(d.screen()), 80e6)) {
+      d.run(3e6);
+      d.type('^↓~_');
+      d.until('the work disk prompt', () => /РАБОЧИЙ ДИСК/.test(d.screen()), 60e6);
+      d.type('_');
+      d.until('the test menu', () => /НУЖНЫЕ ТЕСТЫ/.test(d.screen()), 80e6);
+      d.type('↓↓~_');
+      d.until('the printer prompt', () => /ВКЛЮЧИТЕ ПРИНТЕР/.test(d.screen()), 60e6);
+      d.type('~');
+      d.until('the end of the text', () => out().length >= 141, 80e6);
+      // Until the head has stood still for a second: the buffer takes the
+      // text at once and the printing is after.
+      let strikes = -1;
+      while (cable2.paper.strikes !== strikes) {
+        strikes = cable2.paper.strikes;
+        d.run(A.CPU_HZ);
+        cable2.sync(m2.cpu.cycles);
+      }
+      eq('the СМ6337 is sent the same text', hexOf(out()), golden(0x04));
+      const paper = cable2.paper, page = paper.page(0);
+      const inked = [];
+      for (let y = 0; y < page.height; y++) {
+        let any = false;
+        for (let x = 0; x < page.width && !any; x++) any = page.ink[y * page.width + x] > 0;
+        if (any && (!inked.length || inked[inked.length - 1][1] < y - 1)) inked.push([y, y]);
+        else if (any) inked[inked.length - 1][1] = y;
+      }
+      eq('...and prints it: five lines on the sheet, none off it',
+         [inked.length, paper.lost, paper.jammed], [5, 0, 0]);
+      d.type('D');
+      d.until('the verdict', () => /БЕЗ ЗАМЕЧАНИЙ/.test(d.screen()), 40e6);
+      const pdf = Buffer.from(await cable2.document()).toString('latin1');
+      eq('...and the sheet under the head is a page of the document',
+         [/\/Count 1 /.test(pdf), paper.page(0) === page], [true, true]);
+
+      // Clear: the sheet torn off, and a fresh one loaded with its top edge at
+      // the head. Needle 1 struck where the head stands is the new sheet's
+      // first row.
+      cable2.tearOff();
+      const fresh = cable2.paper;
+      fresh.strike(1, 100, cable2.printer.y);
+      const rows = [];
+      for (let y = 0; y < 8; y++) if (fresh.page(0).ink[y * fresh.width + 150]) rows.push(y);  // step 100, 150 px
+      eq('Clear loads a clean sheet with its top at the head',
+         [fresh !== paper, cable2.printer.y > 0, fresh.high, rows.length > 0 && rows[0] === 0],
+         [true, true, 0, true]);
+    }
+  }
+
+  // ---- the paper, as a container asks for it --------------------------------
+  //
+  // Through a real App, because the paper comes from three places — a
+  // container's slot entry, this browser's last choice, and a printer carried
+  // over a rebuild — and the App is where they meet.
+  {
+    const canvas = {
+      width: 0, height: 0,
+      getContext: () => ({ createImageData: () => ({ data: [] }), putImageData: () => {} }),
+    };
+    ctx.requestAnimationFrame = () => {};
+    const page = new A.App({ canvas, model: 9, paperSize: 'fanfold',
+                             cards: { printer: { card: 'printer-sm6337' } }, onStatus() {} });
+    page.roms = roms;
+    page.build();
+    const first = page.printerCard().cable;
+    eq('a printer switched on has the paper last chosen', first.paper.size, 'fanfold');
+    const agc = await A.agc.build({ model: 9, media: [],
+      slots: { 3: { card: 'printer-sm6337', paper: 'A3' } } });
+    await page.load(Buffer.from(agc, 'utf8'), 'tor.agc');
+    const cable = page.printerCard().cable;
+    eq('a container\'s paper is loaded into the printer already on the table',
+       [cable === first, cable.paper.size], [true, 'A3']);
+    eq('...and a save says so', page.slotDiff()[3].paper, 'A3');
+    page.setPaper('A4');
+    eq('A4 goes unsaid', 'paper' in page.slotDiff()[3], false);
+  }
 
   // ---- a program that asks nothing of the ROM -------------------------------
   //

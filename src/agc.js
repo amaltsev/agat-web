@@ -75,6 +75,12 @@
     'printer-sm6337': 1,
   };
 
+  // What a printer's slot entry may say is loaded into it: AGAT.Paper's sheet
+  // names, less the roll, which nothing on the page offers. Spelled out rather
+  // than read from paper.js because the container editor does not load it;
+  // vectors.js asserts the two agree.
+  var PAPER = { A4: 1, A3: 1, fanfold: 1 };
+
   // Base64 characters per line. 76 is the MIME width, and 57 bytes; being a
   // multiple of 4 it is a whole number of base64 groups, so every line decodes
   // on its own and none of them carries padding but the last.
@@ -335,7 +341,7 @@
   var IN = /^(none|fdd140|fdd840|slot:[0-7])(:[12])?$/;
 
   // `machine.slots`: what this machine has that its model's stock complement
-  // does not. Keys are slot numbers 0-7, values `{card, ram, drives}` — sizes
+  // does not. Keys are slot numbers 0-7, values `{card, ram, drives, paper}` — sizes
   // in kilobytes, as `machine.ram` is — or `null` for a slot deliberately left
   // empty. `card` is required; an entry that gives only a size names no card to
   // resize and is dropped. Returns null when there is nothing to say, so a
@@ -344,6 +350,8 @@
   // `drives` is 2 for a controller with a second drive on the cable. One is
   // what a machine was fitted with and what everything else means, so anything
   // but 2 is left unsaid.
+  //
+  // `paper` is the sheet in a printer's tray, on a printer's entry only.
   function parseSlots(slots) {
     if (!slots || typeof slots !== 'object') return null;
     var out = {}, any = false, n, e, slot;
@@ -355,6 +363,7 @@
       if (!e || !CARDS[e.card]) continue;
       out[slot] = { card: e.card, ram: Number(e.ram) || 0 };
       if (Number(e.drives) === 2) out[slot].drives = 2;
+      if (PAPER[e.paper] && e.card.indexOf('printer-') === 0) out[slot].paper = e.paper;
       any = true;
     }
     return any ? out : null;
@@ -720,6 +729,7 @@
     for (n in (slots || {})) {
       out[n] = slots[n] && { card: slots[n].card, ram: slots[n].ram * 1024 || 0 };
       if (out[n] && slots[n].drives > 1) out[n].drives = slots[n].drives;
+      if (out[n] && slots[n].paper) out[n].paper = slots[n].paper;
     }
     return out;
   }
@@ -732,7 +742,7 @@
     decodeBytes: decodeBytes, encodeBytes: encodeBytes,
     applyPatches: applyPatches, diff: diff, repatch: repatch,
     isAnnotated: isAnnotated,
-    CARDS: CARDS, BOOT: BOOT, IN: IN,
+    CARDS: CARDS, PAPER: PAPER, BOOT: BOOT, IN: IN,
     VERSION: VERSION, LINE: LINE, HEX_MAX: HEX_MAX, GAIN: GAIN,
   };
 })(typeof globalThis !== 'undefined' && (globalThis.AGAT = globalThis.AGAT || {}));

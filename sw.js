@@ -65,6 +65,7 @@ var SHELL = [
   'src/sm6337.js',
   'src/paper.js',
   'src/pdf.js',
+  'src/paperview.js',
   'src/keyboard.js',
   'src/keyview.js',
   'src/info.js',

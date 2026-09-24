@@ -222,6 +222,7 @@
       if (!A.agc.CARDS[r.card]) continue;
       e = { card: r.card, ram: Number(r.ram) || 0 };
       if (r.drives) e.drives = 2;
+      if (r.paper) e.paper = r.paper;
       out[r.slot] = e;
       any = true;
     }
@@ -583,6 +584,7 @@
         // controller. Both are kept only where the card has not changed.
         slots[n] = { card: v, ram: own && own.card === v ? own.ram : 0 };
         if (own && own.card === v && own.drives === 2) slots[n].drives = 2;
+        if (own && own.card === v && own.paper) slots[n].paper = own.paper;
       }
       doc.machine.slots = Object.keys(slots).length ? slots : null;
       change('slot ' + n + ': ' + (v || 'stock'));
@@ -599,6 +601,14 @@
           touch();
         });
       }
+      if (own.card.indexOf('printer-') === 0) {
+        var sheets = [['', 'A4 (default)']], p;
+        for (p in A.agc.PAPER) if (p !== 'A4') sheets.push([p, p]);
+        select(r, sheets, own.paper || '', function (v) {
+          if (v) own.paper = v; else delete own.paper;
+          touch();
+        }).title = 'the paper loaded into the printer';
+      }
     }
 
     // What is in the slot once the model and the overrides are both accounted
@@ -606,7 +616,8 @@
     var s = fitted[n];
     note(r, !s ? 'empty'
               : s.card + (s.ram ? ', ' + (s.ram >> 10) + 'K' : '') +
-                (s.drives === 2 ? ', 2 drives' : ''));
+                (s.drives === 2 ? ', 2 drives' : '') +
+                (s.paper ? ', ' + s.paper : ''));
   }
 
   // The keys are held as rows while the panel is up, rather than read back out

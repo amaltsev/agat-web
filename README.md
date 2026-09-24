@@ -182,15 +182,20 @@ button and draws with the left.
 
 **Printer** fits the printer card with the cable of the printer named — the
 СМ6337, the one most machines came with — in slot 3 of an Agat-9, where `PR#3`
-prints, and slot 6 of an Agat-7, or slot 1 if a mouse has 6. There
-is no printer on the end of it: what the machine sends is kept, a lamp beside
-the drives' counts the bytes, and its **⋯** is the paper — the text, read back
-through that printer's code table, with an instruction to the printer shown as
-`␛` and not obeyed. **Save .bin** is the bytes the printer was sent; **Save
-capture** is every change on the cable and the cycle it came on, which is what
-a printer can be run from; **Clear** starts again. An Agat-7 program drives the
-card itself and may look for it in one slot only, which is then for the address
-or the container to say: `examples/word-master.agc` has it in slot 5. See
+prints, and slot 6 of an Agat-7, or slot 1 if a mouse has 6. The printer on
+the end of it is the wide СМ6337 running its own firmware, and a lamp beside
+the drives' counts the bytes it is sent. Its **⋯** is the paper: **Preview**
+draws it as it prints, the head magnified on the left and the sheet on the
+right, and **Text** is the bytes read back through the printer's code table,
+with an instruction to the printer shown as `␛`. The paper is A4, A3 or 15×11
+fanfold, and a container can say which; a line longer than the sheet prints on
+the platen. The paper opens by itself when a printer is fitted. Under **Save**,
+**PDF** is every page printed, **Data** is the bytes the printer was sent as a
+`.bin`, and **Events** is every change on the cable and the cycle it came on,
+which is what a printer can be run from. **Clear** starts a new capture on a
+fresh sheet. An Agat-7 program drives the card itself and may look for it in
+one slot only, which is then for the address or the container to say:
+`examples/word-master.agc` has it in slot 5. See
 [HARDWARE.md](HARDWARE.md#the-printer-card).
 
 Every one of those settings rides in the address, so a machine that runs a
